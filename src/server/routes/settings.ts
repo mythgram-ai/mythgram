@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { repo } from "../../db/repo.ts";
 import { datadir } from "../../datadir/index.ts";
-import { listProviderSummaries } from "../../providers/service.ts";
+import { getModels, listProviderSummaries } from "../../providers/service.ts";
 
 export const settingsRouter = Router();
 
@@ -48,6 +48,30 @@ settingsRouter.get("/", async (_req, res, next) => {
 settingsRouter.put("/", async (req, res, next) => {
   try {
     const body = req.body ?? {};
+    if ("default_provider" in body || "default_model" in body) {
+      const current = coerce(await repo.allSettings());
+      const providerId = "default_provider" in body ? body.default_provider : current.default_provider;
+      const modelId = "default_model" in body ? body.default_model : current.default_model;
+      if (providerId && modelId) {
+        const models = await getModels(String(providerId));
+        const model = models.find((m) => m.id === String(modelId));
+        if (!model) {
+          return res.status(400).json({
+            error: `Model “${modelId}” was not found for this provider. Fetch models or add it manually before selecting it.`,
+          });
+        }
+        const missing = [
+          model.contextWindow == null ? "context limit" : null,
+          model.maxOutput == null ? "output limit" : null,
+          model.vision == null ? "vision support" : null,
+        ].filter(Boolean);
+        if (missing.length) {
+          return res.status(400).json({
+            error: `Model “${modelId}” is missing required metadata (${missing.join(", ")}). Set the context limit, output limit, and vision support in Settings → Models before selecting it.`,
+          });
+        }
+      }
+    }
     for (const [key, value] of Object.entries(body)) {
       if (!/^[a-z0-9_]{1,64}$/i.test(key)) continue;
       await repo.setSetting(key, value === null || value === undefined ? "" : value);

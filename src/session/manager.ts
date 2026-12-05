@@ -129,15 +129,38 @@ class SessionManager {
     if (!model) {
       model = { id: modelId, name: modelId, contextWindow: session.contextWindow, vision: null };
     }
+    const missing = [
+      model.contextWindow == null ? "context limit" : null,
+      model.maxOutput == null ? "output limit" : null,
+      model.vision == null ? "vision support" : null,
+    ].filter(Boolean);
+    if (missing.length) {
+      throw new Error(
+        `Model “${modelId}” is missing required metadata (${missing.join(", ")}). Open Settings → Models and fill it in before using this model.`,
+      );
+    }
     if (model.contextWindow && model.contextWindow !== session.contextWindow) {
       session.contextWindow = model.contextWindow;
       await repo.updateSession(session.id, { context_window: model.contextWindow }).catch(() => {});
     }
-    const reasoningEffort = (await repo.getSetting("reasoning_effort")) ?? "default";
+    const reasoningSetting = (await repo.getSetting("reasoning_effort")) ?? "default";
+    const reasoningAllowed = provider.isCustom ? Boolean(provider.reasoningEnabled) : true;
+    const providerEffort = provider.reasoningEffort?.trim();
+    const reasoningEffort = reasoningAllowed
+      ? providerEffort && providerEffort !== "default"
+        ? providerEffort
+        : reasoningSetting
+      : null;
     const tempRaw = await repo.getSetting("temperature");
     const temperature = tempRaw !== null && tempRaw !== "" ? Number(tempRaw) : null;
     const maxTokensRaw = await repo.getSetting("max_tokens");
-    const maxTokens = maxTokensRaw !== null && maxTokensRaw !== "" ? Number(maxTokensRaw) : null;
+    const globalMaxTokens = maxTokensRaw !== null && maxTokensRaw !== "" ? Number(maxTokensRaw) : null;
+    // Manual/custom model output limits apply only when no global override is set.
+    const maxTokens = Number.isFinite(globalMaxTokens as number)
+      ? (globalMaxTokens as number)
+      : provider.isCustom
+        ? (model.maxOutput ?? null)
+        : null;
     return {
       provider,
       model,

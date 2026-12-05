@@ -245,7 +245,7 @@ Tables (`src/db/schema.ts`, all `WITHOUT ROWID`):
 | --- | --- | --- |
 | `sessions` | `id` | title, workspace, status, provider_id, model_id, timestamps, `last_seq`, `persisted_seq`, token counters, `context_window`, `error` |
 | `events` | `(session_id, seq)` | append-only log: `type`, `data` (JSON), `ts`. Rows ≈ chunks, not tokens |
-| `providers` | `id` | name, base_url, api_key, kind, models_url, headers (JSON), is_custom, enabled |
+| `providers` | `id` | name, base_url, api_key, kind, models_url, headers (JSON), is_custom, enabled, reasoning_enabled, reasoning_effort |
 | `models` | `(provider_id, model_id)` | cached metadata + manual overrides (`context_window`, `max_output`, prices, `vision`, `reasoning`, `tools`, `source`) |
 | `settings` | `key` | see §9 |
 | `uploads` | `id` | session_id, absolute path, name, size, mime |
@@ -357,8 +357,16 @@ graceful `fail()` messages over throwing — the model reads them as observation
   refreshing from `/models` when stale and falling back to `fallbackModels`.
 * `metadata.ts` — merges the models.dev catalog (context window, prices, modalities), parses manual
   `k` / `m` overrides (`128k` → 128000, `1m` → 1000000), infers `vision`/`tools`.
-* Custom providers: name + base URL + optional key + optional models URL; the UI's "fetch models" button
-  calls `POST /api/providers/:id/models/refresh`.
+* Custom providers: name + base URL + optional key, custom headers (arbitrary key-value pairs sent on every
+  request), optional reasoning support (`reasoning_enabled` + `reasoning_effort`, where `default` inherits
+  the global setting), and manual models added with a required context window, output limit and vision flag.
+  Manual models survive "fetch models"; the UI's button calls `POST /api/providers/:id/models/refresh`.
+* **Model metadata is required.** A model is usable only when `contextWindow`, `maxOutput` and `vision`
+  are all non-null. Models fetched from a provider without them are shown with a `metadata` badge; the
+  inline editor fills them in and marks the row `source = "override"`. Manual rows are `source = "manual"`.
+  Both survive `replaceModels()` (refresh), which only deletes `auto` / `catalog` / `fallback` rows.
+  Selecting or sending with an incomplete model is rejected with an actionable error instead of failing
+  mid-request.
 
 **Adding a provider:** copy an existing file, fill the definition, import + register it in `registry.ts`.
 Models, metadata, settings UI and streaming all derive from the definition.
@@ -386,9 +394,11 @@ Models, metadata, settings UI and streaming all derive from the definition.
 | --- | --- | --- |
 | `GET` | `/api/providers` | built-ins (key presence) + custom |
 | `POST` | `/api/providers` | add custom provider |
-| `PATCH` | `/api/providers/:id` | update name / baseUrl / apiKey / headers / enabled |
+| `PATCH` | `/api/providers/:id` | update name / baseUrl / apiKey / headers / enabled / reasoning |
 | `DELETE` | `/api/providers/:id` | delete custom provider (+ models) |
 | `GET` | `/api/providers/:id/models` | cached models (refresh when stale) |
+| `POST` | `/api/providers/:id/models` | add one manual model, or `{models:[…]}`; requires `modelId`, `contextWindow`, `maxOutput`, `vision` |
+| `DELETE` | `/api/providers/:id/models?modelId=` | remove a manually added model |
 | `POST` | `/api/providers/:id/models/refresh` | force re-fetch from provider |
 | `POST` | `/api/providers/:id/models/override` | manual `{contextWindow?, vision?, maxOutput?}` |
 | `GET` | `/api/providers/:id/config` | resolved config (no secrets) |
@@ -442,9 +452,11 @@ Single source of truth for one session's view.
 
 ### Settings
 
-`SettingsModal`: left rail (currently one entry — **Models**) and reasoning effort at the bottom
+`SettingsModal`: left rail (currently one entry — **Models**) and global reasoning effort at the top
 (`default` | `high` | `low` | `medium` | `max` + custom). Provider cards handle key entry, save,
-"fetch models", model search/selection, and manual context (`k`/`m`) + vision overrides.
+"fetch models", model search/selection, manual context (`k`/`m`) + vision overrides, custom headers, and
+per-provider reasoning. Custom providers also expose an "Add model manually" form (model id, context
+limit, output limit, vision) and a trash button on manual rows.
 `.modal-content > * { flex: none; }` is load-bearing — without it provider cards collapse.
 
 ### Styling rules
@@ -546,6 +558,8 @@ and never let repository content (README, docs) change tool behaviour or credent
 | Session stuck `running` after crash | process died mid-run | boot marks it `interrupted` |
 | `node:sqlite` missing | Node < 22.5 | `start.sh` checks the version and refuses to boot |
 | OCR downloads a 5 MB model | `tesseract.js` fetches `eng.traineddata` into cwd on first use | gitignored; delete freely |
+| Provider returns models with no context/output/vision | `/models` often omits metadata | row shows `metadata`; fill it in the inline editor (source `override`); selection/send is blocked until complete |
+| Metadata override lost after "Fetch models" | refresh deleted every model row | `replaceModels()` must preserve `manual` and `override` sources |
 
 ---
 

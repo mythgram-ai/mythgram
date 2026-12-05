@@ -27,7 +27,7 @@ export async function resolveProvider(id: string): Promise<ProviderConfig> {
   const def = getProviderDef(id);
   const row = await repo.getProvider(id);
   if (!def && !row) throw new Error(`Unknown provider: ${id}`);
-  const storedHeaders = row?.headers ? (JSON.parse(row.headers) as Record<string, string>) : {};
+  const storedHeaders = parseHeaders(row?.headers ?? null) ?? {};
   const headers: Record<string, string> = { ...def?.headers, ...storedHeaders };
   return {
     id,
@@ -39,6 +39,8 @@ export async function resolveProvider(id: string): Promise<ProviderConfig> {
     headers,
     isCustom: row ? row.is_custom === 1 : false,
     enabled: row ? row.enabled === 1 : true,
+    reasoningEnabled: row ? row.reasoning_enabled === 1 : false,
+    reasoningEffort: row?.reasoning_effort ?? null,
   };
 }
 
@@ -54,8 +56,21 @@ export interface ProviderSummary {
   docsUrl?: string;
   description?: string;
   local?: boolean;
+  headers: Record<string, string> | null;
+  reasoningEnabled: boolean;
+  reasoningEffort: string | null;
   modelCount: number;
   modelsFetchedAt: number | null;
+}
+
+function parseHeaders(raw: string | null): Record<string, string> | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, string>) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function listProviderSummaries(): Promise<ProviderSummary[]> {
@@ -78,6 +93,9 @@ export async function listProviderSummaries(): Promise<ProviderSummary[]> {
       docsUrl: def.docsUrl,
       description: def.description,
       local: def.local,
+      headers: parseHeaders(row?.headers ?? null),
+      reasoningEnabled: row ? row.reasoning_enabled === 1 : false,
+      reasoningEffort: row?.reasoning_effort ?? null,
       modelCount: models.length,
       modelsFetchedAt: models.length ? Math.max(...models.map((m) => m.updated_at)) : null,
     });
@@ -95,6 +113,9 @@ export async function listProviderSummaries(): Promise<ProviderSummary[]> {
       isCustom: row.is_custom === 1,
       enabled: row.enabled === 1,
       hasKey: Boolean(row.api_key),
+      headers: parseHeaders(row.headers),
+      reasoningEnabled: row.reasoning_enabled === 1,
+      reasoningEffort: row.reasoning_effort ?? null,
       modelCount: models.length,
       modelsFetchedAt: models.length ? Math.max(...models.map((m) => m.updated_at)) : null,
     });
@@ -137,6 +158,9 @@ export async function saveProviderConfig(input: {
   kind?: string;
   isCustom: boolean;
   enabled?: boolean;
+  headers?: Record<string, string> | null;
+  reasoningEnabled?: boolean;
+  reasoningEffort?: string | null;
 }) {
   const id = input.id?.trim() || `custom_${input.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 24)}_${newId("p").split("_")[1]}`;
   const existing = await repo.getProvider(id);
@@ -150,8 +174,29 @@ export async function saveProviderConfig(input: {
     modelsUrl: input.modelsUrl?.trim() || null,
     isCustom: input.isCustom,
     enabled: input.enabled,
+    headers: input.headers,
+    reasoningEnabled: input.reasoningEnabled,
+    reasoningEffort:
+      input.reasoningEffort === undefined
+        ? undefined
+        : input.reasoningEffort?.trim() === "default"
+          ? null
+          : input.reasoningEffort,
   });
   return id;
+}
+
+export async function addManualModel(
+  providerId: string,
+  model: { id: string; name?: string | null; contextWindow: number; maxOutput: number; vision: boolean },
+): Promise<ModelInfo[]> {
+  await repo.addManualModel(providerId, model);
+  return getModels(providerId);
+}
+
+export async function removeManualModel(providerId: string, modelId: string): Promise<ModelInfo[]> {
+  await repo.deleteManualModel(providerId, modelId);
+  return getModels(providerId);
 }
 
 export async function getProviderRow(id: string): Promise<ProviderRow | undefined> {

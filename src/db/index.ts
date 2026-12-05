@@ -24,6 +24,18 @@ function call<T = void>(payload: Record<string, unknown>, transfer?: any[]): Pro
   });
 }
 
+/** Additive migrations for databases created before a column existed. */
+async function migrate(conn: SqliteDb): Promise<void> {
+  const columns = await conn.all<{ name: string }>("PRAGMA table_info(providers)");
+  const names = new Set(columns.map((c) => c.name));
+  if (!names.has("reasoning_enabled")) {
+    await conn.exec("ALTER TABLE providers ADD COLUMN reasoning_enabled INTEGER NOT NULL DEFAULT 0");
+  }
+  if (!names.has("reasoning_effort")) {
+    await conn.exec("ALTER TABLE providers ADD COLUMN reasoning_effort TEXT");
+  }
+}
+
 export const db = {
   get ready() {
     return ready;
@@ -32,6 +44,7 @@ export const db = {
   async init(): Promise<{ version: string; driver: string }> {
     reader = await openSqlite(datadir.databaseFile);
     await reader.exec(SCHEMA_SQL);
+    await migrate(reader);
 
     const workerUrl = new URL("../worker/writer.ts", import.meta.url);
     worker = new Worker(workerUrl, {

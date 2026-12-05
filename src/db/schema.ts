@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS providers (
   headers TEXT,
   is_custom INTEGER NOT NULL DEFAULT 0,
   enabled INTEGER NOT NULL DEFAULT 1,
+  reasoning_enabled INTEGER NOT NULL DEFAULT 0,
+  reasoning_effort TEXT,
   created_at INTEGER NOT NULL
 ) WITHOUT ROWID;
 

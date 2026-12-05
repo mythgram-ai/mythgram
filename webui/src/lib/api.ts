@@ -42,8 +42,15 @@ export const api = {
   remove: (id: string) => request<{ ok: boolean }>(`/sessions/${id}`, { method: "DELETE" }),
 
   providers: () => request<{ providers: ProviderSummary[] }>("/providers"),
-  createProvider: (body: { name: string; baseUrl: string; apiKey?: string | null; modelsUrl?: string | null }) =>
-    request<{ id: string }>("/providers", { method: "POST", body: JSON.stringify(body) }),
+  createProvider: (body: {
+    name: string;
+    baseUrl: string;
+    apiKey?: string | null;
+    modelsUrl?: string | null;
+    headers?: Record<string, string> | null;
+    reasoningEnabled?: boolean;
+    reasoningEffort?: string | null;
+  }) => request<{ id: string }>("/providers", { method: "POST", body: JSON.stringify(body) }),
   updateProvider: (id: string, body: Record<string, unknown>) =>
     request<{ ok: boolean; providers: ProviderSummary[] }>(`/providers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   deleteProvider: (id: string) => request<{ ok: boolean }>(`/providers/${id}`, { method: "DELETE" }),
@@ -51,8 +58,16 @@ export const api = {
     request<{ models: ModelInfo[] }>(`/providers/${providerId}/models${refresh ? "?refresh=1" : ""}`),
   refreshModels: (providerId: string) =>
     request<{ models: ModelInfo[] }>(`/providers/${providerId}/models/refresh`, { method: "POST" }),
-  overrideModel: (providerId: string, body: { modelId: string; contextWindow?: number | null; vision?: boolean | null }) =>
-    request<{ models: ModelInfo[] }>(`/providers/${providerId}/models/override`, { method: "POST", body: JSON.stringify(body) }),
+  addModel: (
+    providerId: string,
+    body: { modelId: string; name?: string | null; contextWindow: number; maxOutput: number; vision: boolean },
+  ) => request<{ models: ModelInfo[] }>(`/providers/${providerId}/models`, { method: "POST", body: JSON.stringify(body) }),
+  deleteModel: (providerId: string, modelId: string) =>
+    request<{ models: ModelInfo[] }>(`/providers/${providerId}/models?modelId=${encodeURIComponent(modelId)}`, { method: "DELETE" }),
+  overrideModel: (
+    providerId: string,
+    body: { modelId: string; contextWindow?: number | null; maxOutput?: number | null; vision?: boolean | null },
+  ) => request<{ models: ModelInfo[] }>(`/providers/${providerId}/models/override`, { method: "POST", body: JSON.stringify(body) }),
   providerConfig: (id: string) =>
     request<{ id: string; name: string; baseUrl: string; hasKey: boolean; modelsUrl: string | null; kind: string }>(`/providers/${id}/config`),
 

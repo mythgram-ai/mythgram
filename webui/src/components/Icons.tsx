@@ -93,3 +93,9 @@ export const IconTool = ({ size = 14 }: IconProps) => (
     <path d="M14.7 6.3a4 4 0 1 0 5 5L15 16l-1.4 4-3.6-1.4L6 22l-4-4 3.4-4L4 10.4 8 9z" />
   </svg>
 );
+
+export const IconTrash = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+  </svg>
+);

@@ -14,7 +14,7 @@ export interface ModelInfo {
   vision?: boolean | null;
   reasoning?: boolean | null;
   tools?: boolean | null;
-  source?: "auto" | "manual" | "fallback" | "catalog";
+  source?: "auto" | "manual" | "fallback" | "catalog" | "override";
 }
 
 export interface ProviderDef {
@@ -49,6 +49,10 @@ export interface ProviderConfig {
   headers?: Record<string, string> | null;
   isCustom?: boolean;
   enabled?: boolean;
+  /** Whether the provider accepts a reasoning effort value. Built-ins are always allowed. */
+  reasoningEnabled?: boolean;
+  /** Provider-specific effort; falls back to the global setting when empty. */
+  reasoningEffort?: string | null;
 }
 
 export type ContentPart =

@@ -79,6 +79,9 @@ export interface ProviderSummary {
   docsUrl?: string;
   description?: string;
   local?: boolean;
+  headers: Record<string, string> | null;
+  reasoningEnabled: boolean;
+  reasoningEffort: string | null;
   modelCount: number;
   modelsFetchedAt: number | null;
 }

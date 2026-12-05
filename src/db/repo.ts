@@ -29,6 +29,8 @@ export interface ProviderRow {
   headers: string | null;
   is_custom: number;
   enabled: number;
+  reasoning_enabled: number;
+  reasoning_effort: string | null;
   created_at: number;
 }
 
@@ -149,16 +151,24 @@ export const repo = {
     headers?: Record<string, string> | null;
     isCustom: boolean;
     enabled?: boolean;
+    reasoningEnabled?: boolean;
+    reasoningEffort?: string | null;
   }) {
     const existing = await repo.getProvider(row.id);
+    const headers =
+      row.headers === undefined ? existing?.headers ?? null : row.headers ? JSON.stringify(row.headers) : null;
+    const reasoningEnabled = row.reasoningEnabled === undefined ? existing?.reasoning_enabled === 1 : row.reasoningEnabled;
+    const reasoningEffort = row.reasoningEffort === undefined ? existing?.reasoning_effort ?? null : row.reasoningEffort;
     await db.exec(
-      `INSERT INTO providers(id,name,base_url,api_key,kind,models_url,headers,is_custom,enabled,created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?)
+      `INSERT INTO providers(id,name,base_url,api_key,kind,models_url,headers,is_custom,enabled,reasoning_enabled,reasoning_effort,created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT(id) DO UPDATE SET
          name = excluded.name, base_url = excluded.base_url,
          api_key = excluded.api_key, kind = excluded.kind,
          models_url = excluded.models_url, headers = excluded.headers,
-         is_custom = excluded.is_custom, enabled = excluded.enabled`,
+         is_custom = excluded.is_custom, enabled = excluded.enabled,
+         reasoning_enabled = excluded.reasoning_enabled,
+         reasoning_effort = excluded.reasoning_effort`,
       [
         row.id,
         row.name,
@@ -166,9 +176,11 @@ export const repo = {
         row.apiKey ?? existing?.api_key ?? null,
         row.kind ?? existing?.kind ?? "openai",
         row.modelsUrl ?? null,
-        row.headers ? JSON.stringify(row.headers) : null,
+        headers,
         row.isCustom ? 1 : 0,
         row.enabled === false ? 0 : 1,
+        reasoningEnabled ? 1 : 0,
+        reasoningEffort?.trim() || null,
         existing?.created_at ?? Date.now(),
       ],
     );
@@ -190,7 +202,7 @@ export const repo = {
   async replaceModels(providerId: string, models: ModelInfo[]) {
     const now = Date.now();
     const statements: { sql: string; params?: unknown[] }[] = [
-      { sql: "DELETE FROM models WHERE provider_id = ? AND source <> 'manual'", params: [providerId] },
+      { sql: "DELETE FROM models WHERE provider_id = ? AND source NOT IN ('manual','override')", params: [providerId] },
     ];
     for (const m of models) {
       statements.push({
@@ -235,18 +247,50 @@ export const repo = {
       );
       return;
     }
+    const nextSource = existing.source === "manual" ? "manual" : "override";
     await db.exec(
-      `UPDATE models SET context_window = ?, max_output = ?, vision = ?, source = 'manual', updated_at = ?
+      `UPDATE models SET context_window = ?, max_output = ?, vision = ?, source = ?, updated_at = ?
        WHERE provider_id = ? AND model_id = ?`,
       [
         patch.contextWindow ?? existing.context_window,
         patch.maxOutput ?? existing.max_output,
         patch.vision === undefined || patch.vision === null ? existing.vision : patch.vision ? 1 : 0,
+        nextSource,
         now,
         providerId,
         modelId,
       ],
     );
+  },
+  /** Create or update a user-defined model. Manual rows survive model refreshes. */
+  async addManualModel(
+    providerId: string,
+    model: { id: string; name?: string | null; contextWindow: number; maxOutput: number; vision: boolean },
+  ) {
+    const now = Date.now();
+    await db.exec(
+      `INSERT INTO models(provider_id,model_id,display_name,context_window,max_output,vision,source,updated_at)
+       VALUES (?,?,?,?,?,?,'manual',?)
+       ON CONFLICT(provider_id,model_id) DO UPDATE SET
+         display_name = excluded.display_name,
+         context_window = excluded.context_window,
+         max_output = excluded.max_output,
+         vision = excluded.vision,
+         source = 'manual',
+         updated_at = excluded.updated_at`,
+      [
+        providerId,
+        model.id,
+        model.name?.trim() || model.id,
+        model.contextWindow,
+        model.maxOutput,
+        model.vision ? 1 : 0,
+        now,
+      ],
+    );
+  },
+  async deleteManualModel(providerId: string, modelId: string) {
+    await db.exec("DELETE FROM models WHERE provider_id = ? AND model_id = ? AND source = 'manual'", [providerId, modelId]);
   },
   async searchModels(q: string, limit = 60) {
     const like = `%${q.toLowerCase()}%`;
