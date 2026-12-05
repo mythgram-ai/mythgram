@@ -1273,8 +1273,144 @@ button.chip:hover {
   align-items: flex-end;
 }
 
-.msg.assistant {
-  align-items: flex-start;
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.assistant-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.assistant-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #f2f2f2;
+  user-select: none;
+}
+
+.assistant-brand-logo {
+  color: #f2f2f2;
+  flex: none;
+}
+
+.assistant-brand-name {
+  color: #f2f2f2;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.assistant-turn-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.assistant-message {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.assistant-note {
+  color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.working {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  color: var(--muted);
+  line-height: 1;
+}
+
+.working-orb {
+  position: relative;
+  width: 17px;
+  height: 17px;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.22), transparent 55%),
+    #0a0a0a;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  animation:
+    working-bounce 0.85s ease-in-out infinite,
+    working-ring 0.85s ease-out infinite;
+  will-change: transform, box-shadow;
+}
+
+.working-orb::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 24%, rgba(0, 0, 0, 0.28), transparent 54%),
+    conic-gradient(
+      from 0deg,
+      #3b82f6 0deg,
+      #22d3ee 100deg,
+      #ffffff 160deg,
+      #3b82f6 230deg,
+      #22d3ee 300deg,
+      #3b82f6 360deg
+    );
+  filter: blur(0.9px) saturate(1.7) contrast(1.08) hue-rotate(0deg);
+  animation:
+    working-spin 0.3s linear infinite,
+    working-hue 0.7s ease-in-out infinite alternate;
+  will-change: transform, filter;
+}
+
+.working-orb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.12) 38%, transparent 62%);
+  mix-blend-mode: screen;
+  animation: working-flash 0.85s ease-out infinite;
+  pointer-events: none;
+}
+
+.working-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  background: linear-gradient(
+    100deg,
+    #7a7a7a 0%,
+    #ffffff 18%,
+    #9a9a9a 34%,
+    #ffffff 50%,
+    #7a7a7a 66%,
+    #ffffff 84%,
+    #7a7a7a 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  animation: working-shine 0.62s linear infinite;
 }
 
 .user-text {
@@ -1284,24 +1420,6 @@ button.chip:hover {
   font-size: 14.5px;
   line-height: 1.55;
   text-align: right;
-}
-
-.msg-role {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--faint);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.msg-note {
-  color: var(--muted);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  opacity: 0.75;
 }
 
 .assistant-body {
@@ -1340,30 +1458,6 @@ button.chip:hover {
   font-size: 13px;
   white-space: pre-wrap;
   word-break: break-word;
-}
-
-.thinking {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.thinking i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--muted);
-  animation: blink 1.1s infinite;
-}
-
-.thinking i:nth-child(2) {
-  animation-delay: 0.18s;
-}
-
-.thinking i:nth-child(3) {
-  animation-delay: 0.36s;
 }
 
 /* ---------- tool calls ---------- */
@@ -1409,6 +1503,25 @@ button.chip:hover {
   font-size: 11px;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
+}
+
+.tool-running {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.tool-running::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: tool-pulse 1s ease-in-out infinite;
 }
 
 .tool-body {
@@ -1683,18 +1796,6 @@ button.chip:hover {
 
 .markdown-body del {
   color: var(--muted);
-}
-
-.markdown-body .is-streaming > *:last-child::after,
-.markdown-body.is-streaming > .md-block:last-child::after {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 15px;
-  margin-left: 2px;
-  vertical-align: -2px;
-  background: var(--fg);
-  animation: caret 1s steps(2) infinite;
 }
 
 /* highlight.js — dark, muted */
@@ -2698,25 +2799,96 @@ button.chip:hover {
   }
 }
 
-@keyframes blink {
-  0%,
-  100% {
-    opacity: 0.2;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
 @keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
 
-@keyframes caret {
+@keyframes tool-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes working-bounce {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(0.8);
+  }
+  62% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes working-ring {
+  0% {
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+      0 0 0 0 rgba(34, 211, 238, 0.75);
+  }
+  60% {
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+      0 0 0 6px rgba(34, 211, 238, 0);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+      0 0 0 6px rgba(34, 211, 238, 0);
+  }
+}
+
+@keyframes working-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes working-hue {
+  0% {
+    filter: blur(0.9px) saturate(1.7) contrast(1.08) hue-rotate(0deg);
+  }
+  100% {
+    filter: blur(0.9px) saturate(1.8) contrast(1.1) hue-rotate(60deg);
+  }
+}
+
+@keyframes working-flash {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  16% {
+    opacity: 0.8;
+    transform: scale(0.94);
+  }
+  34% {
+    opacity: 0.12;
+    transform: scale(1.08);
+  }
   50% {
     opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes working-shine {
+  0% {
+    background-position: 0% 0;
+  }
+  100% {
+    background-position: 200% 0;
   }
 }
 

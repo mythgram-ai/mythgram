@@ -3,6 +3,7 @@ import type { MessageView, ToolCallView } from "../lib/types.ts";
 import { formatTokens } from "../lib/api.ts";
 import { Markdown } from "./Markdown.tsx";
 import { IconChevron, IconTool } from "./Icons.tsx";
+import { Logo } from "./Logo.tsx";
 
 function prettyArgs(args: string): string {
   try {
@@ -25,10 +26,11 @@ const ToolCall = memo(function ToolCall({ call }: { call: ToolCallView }) {
   return (
     <div className="tool">
       <button className="tool-head" onClick={() => setOpen((v) => !v)}>
-        {running ? <span className="spinner" /> : <IconTool size={13} />}
+        <IconTool size={13} />
         <span className="tool-name">{call.name}</span>
         {!open && <span style={{ color: "#4a4a4a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "46%" }}>{summary}</span>}
         <span className="tool-meta">
+          {running && <span className="tool-running">running</span>}
           {call.status === "error" && <span style={{ color: "#ff5f56" }}>failed</span>}
           {call.durationMs ? <span>{call.durationMs < 1000 ? `${call.durationMs}ms` : `${(call.durationMs / 1000).toFixed(1)}s`}</span> : null}
           <IconChevron size={12} className={open ? "rot90" : ""} />
@@ -50,37 +52,31 @@ const ToolCall = memo(function ToolCall({ call }: { call: ToolCallView }) {
   );
 });
 
-const Message = memo(function Message({ message, streaming }: { message: MessageView; streaming: boolean }) {
+const UserMessage = memo(function UserMessage({ message }: { message: MessageView }) {
+  return (
+    <div className="msg user">
+      <div className="user-text">{message.text}</div>
+      {message.attachments && message.attachments.length > 0 && (
+        <div className="attachments" style={{ justifyContent: "flex-end" }}>
+          {message.attachments.map((a) => (
+            <span key={a.id} className="attachment" title={a.path}>
+              {a.name}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+});
+
+const AssistantMessage = memo(function AssistantMessage({ message, streaming }: { message: MessageView; streaming: boolean }) {
   const [showReasoning, setShowReasoning] = useState(false);
-
-  if (message.role === "user") {
-    return (
-      <div className="msg user">
-        <div className="user-text">{message.text}</div>
-        {message.attachments && message.attachments.length > 0 && (
-          <div className="attachments" style={{ justifyContent: "flex-end" }}>
-            {message.attachments.map((a) => (
-              <span key={a.id} className="attachment" title={a.path}>
-                {a.name}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-
   const hasText = message.text.trim().length > 0;
-  const showThinking = streaming && !hasText && !message.toolCalls?.length;
+
+  if (!hasText && !message.reasoning && !message.toolCalls?.length && !message.error) return null;
 
   return (
-    <div className="msg assistant">
-      <div className="msg-role">
-        <span>mythgram</span>
-        {!message.done && <span className="spinner" />}
-        {message.done && message.aborted && <span className="msg-note">stopped</span>}
-      </div>
-
+    <div className="assistant-message">
       {message.reasoning ? (
         <details className="reasoning" open={showReasoning} onToggle={(e) => setShowReasoning((e.target as HTMLDetailsElement).open)}>
           <summary>Reasoning</summary>
@@ -96,18 +92,57 @@ const Message = memo(function Message({ message, streaming }: { message: Message
         </div>
       )}
 
-      {showThinking && (
-        <div className="thinking">
-          <i />
-          <i />
-          <i />
-        </div>
-      )}
-
       {message.error && <div className="error-box">{message.error}</div>}
     </div>
   );
 });
+
+function Working() {
+  return (
+    <div className="working" role="status" aria-live="polite">
+      <span className="working-orb" aria-hidden="true" />
+      <span className="working-label">Working</span>
+    </div>
+  );
+}
+
+function AssistantTurn({
+  messages,
+  active,
+  streamingId,
+}: {
+  messages: MessageView[];
+  active: boolean;
+  streamingId: string | null;
+}) {
+  const stopped = messages.some((message) => message.done && message.aborted);
+
+  return (
+    <div className="assistant-turn">
+      <div className="assistant-brand">
+        <Logo size={18} className="assistant-brand-logo" />
+        <span className="assistant-brand-name">Mythgram</span>
+      </div>
+
+      {messages.length > 0 && (
+        <div className="assistant-turn-body">
+          {messages.map((message) => (
+            <AssistantMessage key={message.id} message={message} streaming={message.id === streamingId} />
+          ))}
+        </div>
+      )}
+
+      {active && <Working />}
+      {stopped && <div className="assistant-note">Stopped</div>}
+    </div>
+  );
+}
+
+interface Turn {
+  key: string;
+  user?: MessageView;
+  assistants: MessageView[];
+}
 
 interface ListProps {
   messages: MessageView[];
@@ -139,6 +174,23 @@ export function MessageList({ messages, streamingId, busy, loading }: ListProps)
     setShowJump(distance > 220);
   };
 
+  const turns = useMemo(() => {
+    const next: Turn[] = [];
+    for (const message of messages) {
+      if (message.role === "user") {
+        next.push({ key: message.id, user: message, assistants: [] });
+        continue;
+      }
+      let turn = next[next.length - 1];
+      if (!turn) {
+        turn = { key: message.id, assistants: [] };
+        next.push(turn);
+      }
+      turn.assistants.push(message);
+    }
+    return next;
+  }, [messages]);
+
   if (loading) {
     return (
       <div className="loading-block">
@@ -152,9 +204,18 @@ export function MessageList({ messages, streamingId, busy, loading }: ListProps)
     <>
       <div className="thread" ref={scroller} onScroll={onScroll}>
         <div className="thread-inner">
-          {messages.map((message) => (
-            <Message key={message.id} message={message} streaming={message.id === streamingId} />
-          ))}
+          {turns.map((turn, index) => {
+            const active = busy && index === turns.length - 1;
+            return (
+              <div className="turn" key={turn.key}>
+                {turn.user && <UserMessage message={turn.user} />}
+                {(turn.assistants.length > 0 || active) && (
+                  <AssistantTurn messages={turn.assistants} active={active} streamingId={streamingId} />
+                )}
+              </div>
+            );
+          })}
+          {busy && turns.length === 0 && <AssistantTurn messages={[]} active streamingId={null} />}
           {messages.length === 0 && !busy && (
             <div className="empty" style={{ textAlign: "center", paddingTop: 60 }}>
               Send a message to start.

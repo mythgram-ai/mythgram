@@ -33,7 +33,7 @@ Data: `.mythgram/` next to the launch directory (SQLite + uploads + cache + logs
 7. **A browser refresh must never interrupt, duplicate or lose a running session.** The backend owns the
    run; the UI is only a viewer that replays and re-attaches.
 8. **No context-window management yet.** Only *display* usage. Do not add truncation/summarisation.
-9. **UI**: black, Vercel-like, premium. **No gradients.** No emoji-heavy or "AI slop" markup.
+9. **UI**: black, Vercel-like, premium. **No gradients** except the small Working status orb and its text shine. No emoji-heavy or "AI slop" markup.
 10. **Streaming**: real provider deltas pushed immediately (`stream: true`, SSE). Never simulate typing,
     never poll, never wait for a complete response before rendering.
 11. **Ports are fixed**: backend `1000`, UI `2000`. The Vite proxy exists so cloud/preview hosts work
@@ -156,7 +156,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context meter, draft handoff
         ├── pages/Settings.tsx ← settings page: Models / Preferences / About, providers, logos, effort
         ├── components/
-        │   ├── Messages.tsx   ← message list, tool cards, streaming caret, ContextMeter
+        │   ├── Messages.tsx   ← turn-grouped messages, Mythgram brand, Working indicator, tool cards, ContextMeter
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
         │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop
         │   ├── ModelPicker.tsx ← current provider's model list with search + switch
@@ -172,7 +172,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── ws.ts          ← global WebSocket subscription with reconnect
         │   ├── markdown.ts    ← marked + GFM + DOMPurify + highlight.js renderer
         │   └── types.ts       ← shared view types (MessageView, ToolCallView, SessionMeta, …)
-        └── styles.css         ← single stylesheet, CSS variables, no gradients
+        └── styles.css         ← single stylesheet, CSS variables, no decorative gradients
 ```
 
 `webui/dist/`, `node_modules/`, `.mythgram/`, `.run/`, `workspace/`, `*.traineddata` are gitignored.
@@ -443,14 +443,16 @@ Single source of truth for one session's view.
   object identity — that bug made streaming text invisible.
 * `reset` event → close and re-`open()` for a fresh snapshot.
 * On a `status` transition out of `running` with an unfinished assistant message, the message is closed
-  (`done`, `aborted`) so the spinner/caret cannot hang after an abort.
+  (`done`, `aborted`) so the Working indicator cannot hang after an abort.
 * `es.onerror` lets EventSource auto-reconnect (`retry: 1000` from the server); `?after=` /
   `Last-Event-ID` guarantee no gaps or duplicates.
 
 ### Rendering
 
-* `Messages.tsx` — user bubbles, assistant blocks (`MYTHGRAM` label + spinner / `STOPPED`), tool cards
-  (name, args, status, output, duration), error text, streaming caret.
+* `Messages.tsx` — one Mythgram brand per user turn (consecutive assistant messages are grouped), assistant
+  content, tool cards (name, args, status, output, duration), error text, and one animated Working
+  indicator while the turn is active: a small fast-rotating blue/cyan mesh orb with a cyan pulse ring,
+  white flash, and metallic text shine. No per-tool branding, spinner, dots, or streaming caret.
 * `Markdown.tsx` + `lib/markdown.ts` — GitHub-flavoured: headings, tables, task lists, strikethrough,
   autolinks, nested lists, blockquotes, fenced code with highlight.js, footnotes; HTML sanitised by
   DOMPurify. Output is split into memoized blocks so per-token cost stays flat. Partial/unclosed fences
@@ -479,7 +481,8 @@ wide screens.
 `--line-strong`, `--fg`, `--muted`, `--faint`, `--hover`, `--active`, `--btn`, …). Palette: background
 `#000`, prompt/message surface `#121212`, panels `#0a0a0a` / `#101010`, borders `#1f1f1f` / `#2a2a2a`,
 primary button `#ededed`, muted text `#a1a1a1`, faint text `#808080`. Type is Geist (loaded in
-`index.html`, with system fallbacks). **No gradients, no glow, no neon.** Subtle borders, tight radii,
+`index.html`, with system fallbacks). **No gradients, no glow, no neon** except the Working status
+indicator. Subtle borders, tight radii,
 small type. The shell is a 52px icon rail; clicking empty rail space or the bottom sidebar button expands
 a 284px chat-history sidebar (`Sidebar.tsx`), collapsed again from its footer or the `×`. The workspace
 and model pickers are centered overlays (`.picker-overlay` / `.picker-shell`).
@@ -601,7 +604,7 @@ and never let repository content (README, docs) change tool behaviour or credent
 (the UI depends on `contextWindow` / `vision` to render overrides correctly).
 
 **Changing the agent loop** → keep it unbounded, keep tool results as `tool` messages in the conversation,
-keep `status` transitions consistent so the UI spinner never hangs.
+keep `status` transitions consistent so the Working indicator never hangs.
 
 **Shipping** → `npm run typecheck && npm test && (cd webui && npm run build)`, then
 `./stop.sh && ./start.sh` and walk the manual checklist in §10.
