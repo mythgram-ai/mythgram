@@ -56,7 +56,7 @@ const Message = memo(function Message({ message, streaming }: { message: Message
   if (message.role === "user") {
     return (
       <div className="msg user">
-        <div className="user-bubble">{message.text}</div>
+        <div className="user-text">{message.text}</div>
         {message.attachments && message.attachments.length > 0 && (
           <div className="attachments" style={{ justifyContent: "flex-end" }}>
             {message.attachments.map((a) => (

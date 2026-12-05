@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api, formatBytes } from "../lib/api.ts";
 import type { Attachment } from "../lib/types.ts";
-import { IconArrowUp, IconFolder, IconPaperclip, IconStop } from "./Icons.tsx";
+import { IconArrowUp, IconFolder, IconFolderPlus, IconPaperclip, IconStop } from "./Icons.tsx";
+import { ModelPicker } from "./ModelPicker.tsx";
 import { WorkspacePicker } from "./WorkspacePicker.tsx";
 
 interface Props {
@@ -12,8 +13,11 @@ interface Props {
   onAbort?: () => void;
   workspace: string;
   onWorkspaceChange: (path: string) => void;
-  modelLabel: string;
-  onModelClick: () => void;
+  providerId: string | null;
+  providerName?: string | null;
+  modelId: string | null;
+  onModelSelect: (providerId: string, modelId: string) => void;
+  onOpenSettings: () => void;
   uploadSession: string;
   placeholder?: string;
   autoFocus?: boolean;
@@ -27,8 +31,11 @@ export function PromptBox({
   onAbort,
   workspace,
   onWorkspaceChange,
-  modelLabel,
-  onModelClick,
+  providerId,
+  providerName,
+  modelId,
+  onModelSelect,
+  onOpenSettings,
   uploadSession,
   placeholder,
   autoFocus,
@@ -38,6 +45,7 @@ export function PromptBox({
   const folderInput = useRef<HTMLInputElement>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,13 +59,6 @@ export function PromptBox({
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
   }, [value]);
-
-  useEffect(() => {
-    if (!pickerOpen) return;
-    const close = () => setPickerOpen(false);
-    window.addEventListener("click", close);
-    return () => window.removeEventListener("click", close);
-  }, [pickerOpen]);
 
   const upload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -83,6 +84,11 @@ export function PromptBox({
     if (!value.trim() && attachments.length === 0) return;
     onSubmit(value.trim(), attachments);
     setAttachments([]);
+  };
+
+  const closePickers = () => {
+    setPickerOpen(false);
+    setModelPickerOpen(false);
   };
 
   return (
@@ -130,23 +136,32 @@ export function PromptBox({
           <IconPaperclip />
         </button>
         <button className="icon-btn" title="Attach a folder" onClick={() => folderInput.current?.click()} disabled={uploading}>
+          <IconFolderPlus />
+        </button>
+
+        <button
+          className="icon-btn"
+          title={`Workspace: ${workspace}`}
+          aria-label="Change workspace"
+          onClick={(e) => {
+            e.stopPropagation();
+            setModelPickerOpen(false);
+            setPickerOpen((open) => !open);
+          }}
+        >
           <IconFolder />
         </button>
 
         <button
           className="chip"
-          title="Agent workspace — click to change"
           onClick={(e) => {
             e.stopPropagation();
-            setPickerOpen((open) => !open);
+            setPickerOpen(false);
+            setModelPickerOpen((open) => !open);
           }}
+          title="Change model"
         >
-          <IconFolder size={13} />
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 210 }}>{workspace}</span>
-        </button>
-
-        <button className="chip" onClick={onModelClick} title="Change model">
-          {modelLabel}
+          {modelId ?? "Select model"}
         </button>
 
         <button className="send-btn" onClick={submit} disabled={!busy && !value.trim() && attachments.length === 0} title={busy ? "Stop" : "Send"}>
@@ -154,17 +169,35 @@ export function PromptBox({
         </button>
       </div>
 
-      {pickerOpen && (
-        <div className="picker-overlay" onClick={() => setPickerOpen(false)}>
+      {(pickerOpen || modelPickerOpen) && (
+        <div className="picker-overlay" onClick={closePickers}>
           <div className="picker-shell" onClick={(e) => e.stopPropagation()}>
-            <WorkspacePicker
-              current={workspace}
-              onPick={(path) => {
-                onWorkspaceChange(path);
-                setPickerOpen(false);
-              }}
-              onClose={() => setPickerOpen(false)}
-            />
+            {pickerOpen && (
+              <WorkspacePicker
+                current={workspace}
+                onPick={(path) => {
+                  onWorkspaceChange(path);
+                  setPickerOpen(false);
+                }}
+                onClose={() => setPickerOpen(false)}
+              />
+            )}
+            {modelPickerOpen && (
+              <ModelPicker
+                providerId={providerId}
+                providerName={providerName}
+                currentModelId={modelId}
+                onPick={(nextModelId) => {
+                  if (providerId) onModelSelect(providerId, nextModelId);
+                  setModelPickerOpen(false);
+                }}
+                onClose={() => setModelPickerOpen(false)}
+                onManage={() => {
+                  setModelPickerOpen(false);
+                  onOpenSettings();
+                }}
+              />
+            )}
           </div>
         </div>
       )}

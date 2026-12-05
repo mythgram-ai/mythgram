@@ -11,13 +11,6 @@ interface Props {
   refreshSettings: () => void;
 }
 
-const SUGGESTIONS = [
-  "Refactor this repo and run the tests",
-  "Find every TODO and summarize it",
-  "Read a PDF folder and write a report",
-  "Scan a QR code from an image",
-];
-
 export function Home({ settings, onOpenSettings, refreshSessions, refreshSettings }: Props) {
   const navigate = useNavigate();
   const [text, setText] = useState("");
@@ -26,6 +19,9 @@ export function Home({ settings, onOpenSettings, refreshSessions, refreshSetting
   const [error, setError] = useState<string | null>(null);
 
   const currentWorkspace = workspace || settings?.settings.default_workspace || "";
+  const providerId = settings?.settings.default_provider ?? null;
+  const modelId = settings?.settings.default_model ?? null;
+  const providerName = settings?.providers.find((p) => p.id === providerId)?.name ?? null;
 
   const submit = async (value: string, attachments: Attachment[]) => {
     if (!value && attachments.length === 0) return;
@@ -34,8 +30,8 @@ export function Home({ settings, onOpenSettings, refreshSessions, refreshSetting
     try {
       const { session } = await api.createSession({
         workspace: currentWorkspace,
-        providerId: settings?.settings.default_provider ?? null,
-        modelId: settings?.settings.default_model ?? null,
+        providerId,
+        modelId,
       });
       refreshSessions();
       navigate(`/chat/session=${session.id}`, { state: { draft: value, attachments } });
@@ -45,14 +41,21 @@ export function Home({ settings, onOpenSettings, refreshSessions, refreshSetting
     }
   };
 
-  const modelLabel = settings?.settings.default_model ?? "Select model";
+  const changeModel = async (nextProviderId: string, nextModelId: string) => {
+    setError(null);
+    try {
+      await api.saveSettings({ default_provider: nextProviderId, default_model: nextModelId });
+      refreshSettings();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
 
   return (
     <div className="home">
       <div className="home-inner">
         <div className="hero">
           <h1>What should Mythgram do?</h1>
-          <p>An autonomous agent on your machine — reads, writes, edits and runs anything.</p>
         </div>
 
         <PromptBox
@@ -65,21 +68,16 @@ export function Home({ settings, onOpenSettings, refreshSessions, refreshSetting
             setWorkspace(path);
             void api.setDefaultWorkspace(path).then(refreshSettings);
           }}
-          modelLabel={modelLabel}
-          onModelClick={onOpenSettings}
+          providerId={providerId}
+          providerName={providerName}
+          modelId={modelId}
+          onModelSelect={(nextProviderId, nextModelId) => void changeModel(nextProviderId, nextModelId)}
+          onOpenSettings={onOpenSettings}
           uploadSession="unsorted"
           autoFocus
         />
 
         {error && <div className="error-box">{error}</div>}
-
-        <div className="suggestions">
-          {SUGGESTIONS.map((suggestion) => (
-            <button key={suggestion} className="suggestion" onClick={() => setText(suggestion)}>
-              {suggestion}
-            </button>
-          ))}
-        </div>
 
         <div className="prompt-hint">
           {busy ? "Starting session…" : "Enter to send · Shift+Enter for a new line"}

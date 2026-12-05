@@ -21,6 +21,8 @@ export class SessionStream {
   status: SessionStatus = "idle";
   title = "";
   workspace = "";
+  providerId: string | null = null;
+  modelId: string | null = null;
   contextWindow: number | null = null;
   usage = { prompt: 0, completion: 0, total: 0 };
   loading = true;
@@ -75,6 +77,8 @@ export class SessionStream {
     this.status = meta.status;
     this.title = meta.title;
     this.workspace = meta.workspace;
+    this.providerId = meta.providerId;
+    this.modelId = meta.modelId;
     this.contextWindow = meta.contextWindow;
     this.usage = meta.usage;
     this.byId.clear();
@@ -83,6 +87,18 @@ export class SessionStream {
       this.byId.set(m.id, m);
       for (const t of m.toolCalls ?? []) this.tools.set(t.id, t);
     }
+  }
+
+  /** Apply a server-returned session patch (workspace/model changes) without re-snapshotting. */
+  applySession(meta: SessionMeta) {
+    this.status = meta.status;
+    this.title = meta.title;
+    this.workspace = meta.workspace;
+    this.providerId = meta.providerId;
+    this.modelId = meta.modelId;
+    this.contextWindow = meta.contextWindow;
+    this.usage = meta.usage;
+    this.notify();
   }
 
   private connect() {

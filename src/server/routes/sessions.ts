@@ -75,8 +75,8 @@ sessionsRouter.post("/:id/abort", async (req, res, next) => {
 
 sessionsRouter.patch("/:id", async (req, res, next) => {
   try {
-    const { title, workspace } = req.body ?? {};
-    const snapshot = await manager.update(req.params.id, { title, workspace });
+    const { title, workspace, providerId, modelId } = req.body ?? {};
+    const snapshot = await manager.update(req.params.id, { title, workspace, providerId, modelId });
     if (!snapshot) return res.status(404).json({ error: "Session not found" });
     res.json({ session: snapshot });
   } catch (err) {

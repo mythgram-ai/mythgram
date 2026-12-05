@@ -151,13 +151,14 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
     └── src/
         ├── main.tsx           ← StrictMode + router
         ├── App.tsx            ← layout, icon rail, global settings modal, WS subscription, /chat/* parsing
-        ├── pages/Home.tsx     ← prompt box, workspace/model chips, suggestions → /chat/session=<id>
+        ├── pages/Home.tsx     ← prompt box with workspace/model pickers → /chat/session=<id>
         ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context meter, draft handoff
         ├── components/
         │   ├── Messages.tsx   ← message list, tool cards, streaming caret, ContextMeter
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
-        │   ├── PromptBox.tsx  ← composer: textarea, attachments, workspace picker, send/stop
-        │   ├── Sidebar.tsx    ← 52px icon rail + chats popover (session history)
+        │   ├── PromptBox.tsx  ← composer: textarea, attachments, workspace + model pickers, send/stop
+        │   ├── ModelPicker.tsx ← current provider's model list with search + switch
+        │   ├── Sidebar.tsx    ← 52px icon rail that expands into a chat-history sidebar
         │   ├── SettingsModal.tsx ← settings shell, Models panel, providers, add-provider, effort
         │   ├── WorkspacePicker.tsx ← folder browser with absolute paths, "use as default"
         │   └── Icons.tsx      ← inline SVG icon set (no icon package)
@@ -385,7 +386,7 @@ Models, metadata, settings UI and streaming all derive from the definition.
 | `GET` | `/api/sessions/:id/events?after=` | **SSE** replay + live; `Last-Event-ID` honoured; `event: reset` on gap |
 | `POST` | `/api/sessions/:id/messages` | `{text, attachments?}` → starts or queues a turn |
 | `POST` | `/api/sessions/:id/abort` | abort only this session |
-| `PATCH` | `/api/sessions/:id` | `{title?, workspace?}` |
+| `PATCH` | `/api/sessions/:id` | `{title?, workspace?, providerId?, modelId?}` |
 | `DELETE` | `/api/sessions/:id` | delete session + events |
 
 ### Providers / models / settings / files
@@ -429,6 +430,8 @@ Models, metadata, settings UI and streaming all derive from the definition.
 Single source of truth for one session's view.
 
 * `open(id)`: snapshot → `applySnapshot(meta, messages, lastSeq)` → `connect()` (EventSource).
+* `applySession(meta)`: applies a server-returned session patch (workspace, provider, model, context
+  window) after `PATCH /api/sessions/:id`, without re-snapshotting or touching the event stream.
 * `onEvent`: ignores `seq <= lastSeq` (dedupe), mutates the local model, then `schedule()` → one notify
   per `requestAnimationFrame`. Never render per token.
 * Updates go through `update(id, patch)` using a `byId` map. Messages are immutable; never patch by
@@ -466,8 +469,9 @@ limit, output limit, vision) and a trash button on manual rows.
 `#000`, prompt/message surface `#121212`, panels `#0a0a0a` / `#101010`, borders `#1f1f1f` / `#2a2a2a`,
 primary button `#ededed`, muted text `#a1a1a1`, faint text `#808080`. Type is Geist (loaded in
 `index.html`, with system fallbacks). **No gradients, no glow, no neon.** Subtle borders, tight radii,
-small type. The shell is a 52px icon rail; chat history lives in a fixed chats popover (`Sidebar.tsx`),
-and the workspace picker is a centered overlay (`.picker-overlay` / `.picker-shell`).
+small type. The shell is a 52px icon rail; clicking empty rail space or the bottom sidebar button expands
+a 284px chat-history sidebar (`Sidebar.tsx`), collapsed again from its footer or the `×`. The workspace
+and model pickers are centered overlays (`.picker-overlay` / `.picker-shell`).
 
 ---
 

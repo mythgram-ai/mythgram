@@ -83,11 +83,30 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
 
   const changeWorkspace = async (path: string) => {
     if (!id) return;
-    await api.setWorkspace(id, path);
+    const res = await api.setWorkspace(id, path);
     await api.setDefaultWorkspace(path).catch(() => null);
+    streamRef.current?.applySession(res.session);
     refreshSettings();
     bump();
   };
+
+  const changeModel = async (providerId: string, modelId: string) => {
+    if (!id) return;
+    setError(null);
+    try {
+      await api.saveSettings({ default_provider: providerId, default_model: modelId });
+      const res = await api.setSessionModel(id, providerId, modelId);
+      streamRef.current?.applySession(res.session);
+      refreshSettings();
+      bump();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const providerId = stream?.providerId ?? settings?.settings.default_provider ?? null;
+  const modelId = stream?.modelId ?? settings?.settings.default_model ?? null;
+  const providerName = settings?.providers.find((p) => p.id === providerId)?.name ?? null;
 
   return (
     <div className="main">
@@ -103,9 +122,6 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
             <IconStop size={12} /> Stop
           </button>
         )}
-        <button className="chip" onClick={onOpenSettings} title="Change model">
-          {settings?.settings.default_model ?? "Select model"}
-        </button>
       </div>
 
       <MessageList messages={messages} streamingId={streamingId} busy={Boolean(busy)} loading={stream?.loading ?? true} />
@@ -122,8 +138,11 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
             onAbort={abort}
             workspace={stream?.workspace ?? settings?.settings.default_workspace ?? ""}
             onWorkspaceChange={changeWorkspace}
-            modelLabel={settings?.settings.default_model ?? "Select model"}
-            onModelClick={onOpenSettings}
+            providerId={providerId}
+            providerName={providerName}
+            modelId={modelId}
+            onModelSelect={(nextProviderId, nextModelId) => void changeModel(nextProviderId, nextModelId)}
+            onOpenSettings={onOpenSettings}
             uploadSession={id ?? "unsorted"}
             placeholder="Reply, steer, or give the agent a new task…"
           />

@@ -196,17 +196,40 @@ class SessionManager {
     return true;
   }
 
-  async update(id: string, patch: { title?: string; workspace?: string }) {
+  async update(
+    id: string,
+    patch: { title?: string; workspace?: string; providerId?: string | null; modelId?: string | null },
+  ) {
     const session = await this.getOrLoad(id);
     if (!session) return null;
+    const dbPatch: Parameters<typeof repo.updateSession>[1] = {};
     if (patch.title) {
       session.setTitle(patch.title);
+      dbPatch.title = patch.title;
     }
     if (patch.workspace) {
       session.workspace = patch.workspace;
-      await repo.updateSession(id, { workspace: patch.workspace });
+      dbPatch.workspace = patch.workspace;
     }
-    if (patch.title) await repo.updateSession(id, { title: patch.title });
+    if (patch.providerId !== undefined) {
+      session.providerId = patch.providerId;
+      dbPatch.provider_id = patch.providerId;
+    }
+    if (patch.modelId !== undefined) {
+      session.modelId = patch.modelId;
+      dbPatch.model_id = patch.modelId;
+    }
+    if (patch.providerId !== undefined || patch.modelId !== undefined) {
+      if (session.providerId && session.modelId) {
+        const models = await getModels(session.providerId).catch(() => []);
+        const model = models.find((m) => m.id === session.modelId);
+        if (model) {
+          session.contextWindow = model.contextWindow ?? null;
+          dbPatch.context_window = model.contextWindow ?? null;
+        }
+      }
+    }
+    if (Object.keys(dbPatch).length) await repo.updateSession(id, dbPatch);
     await this.flushSession(session).catch(() => {});
     await this.broadcastList();
     return session.snapshot();

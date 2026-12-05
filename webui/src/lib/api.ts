@@ -37,6 +37,8 @@ export const api = {
   abort: (id: string) => request<{ ok: boolean }>(`/sessions/${id}/abort`, { method: "POST" }),
   setWorkspace: (id: string, workspace: string) =>
     request<{ session: SessionMeta }>(`/sessions/${id}`, { method: "PATCH", body: JSON.stringify({ workspace }) }),
+  setSessionModel: (id: string, providerId: string, modelId: string) =>
+    request<{ session: SessionMeta }>(`/sessions/${id}`, { method: "PATCH", body: JSON.stringify({ providerId, modelId }) }),
   rename: (id: string, title: string) =>
     request<{ session: SessionMeta }>(`/sessions/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
   remove: (id: string) => request<{ ok: boolean }>(`/sessions/${id}`, { method: "DELETE" }),
