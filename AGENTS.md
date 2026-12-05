@@ -103,6 +103,8 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 .
 ├── AGENTS.md                  ← this file
 ├── README.md                  ← user-facing docs (features, setup, screenshots)
+├── .agents/                   ← agent skills: ui-ux-pro-max, frontend-design; see .agents/README.md
+├── skills-lock.json           ← pinned source + hash for installed agent skills
 ├── package.json               ← backend deps + scripts (type: module)
 ├── tsconfig.json              ← backend TS config (NodeNext, strict, erasableSyntaxOnly)
 ├── .oxlintrc.json             ← lint rules
