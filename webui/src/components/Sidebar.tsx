@@ -1,14 +1,17 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import type { SessionSummary } from "../lib/types.ts";
+import type { SessionSummary, SettingsResponse } from "../lib/types.ts";
 import { api } from "../lib/api.ts";
-import { IconHome, IconPlus, IconSettings, IconSidebar, IconX } from "./Icons.tsx";
+import { ChatMenu } from "./ChatMenu.tsx";
+import { IconHome, IconMore, IconPin, IconPlus, IconSettings, IconSidebar, IconX } from "./Icons.tsx";
 
 interface Props {
   sessions: SessionSummary[];
+  settings: SettingsResponse | null;
   onNewChat: () => void;
   onOpenSettings: () => void;
   refreshSessions: () => void;
+  refreshSettings: () => void;
 }
 
 function timeAgo(ts: number): string {
@@ -21,11 +24,12 @@ function timeAgo(ts: number): string {
   return `${Math.round(hours / 24)}d`;
 }
 
-export function Sidebar({ sessions, onNewChat, onOpenSettings, refreshSessions }: Props) {
+export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refreshSessions, refreshSettings }: Props) {
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<SessionSummary | null>(null);
+  const [chatMenu, setChatMenu] = useState<{ session: SessionSummary; top: number; left: number } | null>(null);
   const [, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -36,19 +40,39 @@ export function Sidebar({ sessions, onNewChat, onOpenSettings, refreshSessions }
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape" && !chatMenu) setOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, [open, chatMenu]);
+
+  useEffect(() => {
+    if (!open) setChatMenu(null);
   }, [open]);
 
   const activeId = location.pathname.startsWith("/chat/session=")
     ? location.pathname.slice("/chat/session=".length).split("/")[0]
     : null;
 
-  const requestDelete = (session: SessionSummary, event: MouseEvent) => {
-    event.stopPropagation();
-    setPendingDelete(session);
+  const pinnedIds = settings?.settings.pinned_sessions ?? [];
+  const orderedSessions = [...sessions].sort((a, b) => {
+    const ap = pinnedIds.includes(a.id) ? 1 : 0;
+    const bp = pinnedIds.includes(b.id) ? 1 : 0;
+    if (ap !== bp) return bp - ap;
+    return b.updatedAt - a.updatedAt;
+  });
+
+  const togglePin = async (session: SessionSummary) => {
+    const next = pinnedIds.includes(session.id)
+      ? pinnedIds.filter((id) => id !== session.id)
+      : [...pinnedIds, session.id];
+    await api.saveSettings({ pinned_sessions: next });
+    refreshSettings();
+  };
+
+  const rename = async (id: string, title: string) => {
+    await api.rename(id, title);
+    refreshSessions();
   };
 
   const confirmDelete = async () => {
@@ -56,6 +80,10 @@ export function Sidebar({ sessions, onNewChat, onOpenSettings, refreshSessions }
     const id = pendingDelete.id;
     setPendingDelete(null);
     await api.remove(id);
+    if (pinnedIds.includes(id)) {
+      await api.saveSettings({ pinned_sessions: pinnedIds.filter((x) => x !== id) }).catch(() => {});
+      refreshSettings();
+    }
     refreshSessions();
     if (activeId === id) navigate("/");
   };
@@ -68,11 +96,19 @@ export function Sidebar({ sessions, onNewChat, onOpenSettings, refreshSessions }
 
   const goHome = () => {
     setOpen(false);
+    setChatMenu(null);
     onNewChat();
+  };
+
+  const selectSession = (session: SessionSummary) => {
+    setOpen(false);
+    setChatMenu(null);
+    navigate(`/chat/session=${session.id}`);
   };
 
   const openSettings = () => {
     setOpen(false);
+    setChatMenu(null);
     onOpenSettings();
   };
 
@@ -123,46 +159,48 @@ export function Sidebar({ sessions, onNewChat, onOpenSettings, refreshSessions }
         <div className="sidebar-section">Chats</div>
         <div className="session-list">
           {sessions.length === 0 && <div className="empty">No chats yet</div>}
-          {sessions.map((session) => (
-            <div
-              key={session.id}
-              className={`session-item${activeId === session.id ? " active" : ""}`}
-              onClick={() => {
-                setOpen(false);
-                navigate(`/chat/session=${session.id}`);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setOpen(false);
-                  navigate(`/chat/session=${session.id}`);
-                }
-              }}
-              role="button"
-              tabIndex={0}
-              title={session.title}
-            >
-              <span className={`dot ${session.status}`} />
-              <span className="session-title">{session.title || "New chat"}</span>
-              <span className="session-time">{timeAgo(session.updatedAt)}</span>
-              <span
-                className="session-del"
-                role="button"
-                tabIndex={0}
-                onClick={(e) => requestDelete(session, e)}
+          {orderedSessions.map((session) => {
+            const isPinned = pinnedIds.includes(session.id);
+            return (
+              <div
+                key={session.id}
+                className={`session-item${activeId === session.id ? " active" : ""}`}
+                onClick={() => selectSession(session)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    e.stopPropagation();
-                    setPendingDelete(session);
+                    selectSession(session);
                   }
                 }}
-                title="Delete"
+                role="button"
+                tabIndex={0}
+                title={session.title}
               >
-                ×
-              </span>
-            </div>
-          ))}
+                {isPinned && <IconPin size={12} className="pin-mark" />}
+                <span className="session-title">{session.title || "New chat"}</span>
+                <span className="session-time">{timeAgo(session.updatedAt)}</span>
+                <button
+                  className="session-more"
+                  title="Chat options"
+                  aria-label="Chat options"
+                  aria-expanded={chatMenu?.session.id === session.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const width = 264;
+                    const menuHeight = 380;
+                    const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+                    const below = rect.bottom + 6;
+                    const top = below + menuHeight <= window.innerHeight - 12 ? below : Math.max(12, rect.top - menuHeight - 6);
+                    setChatMenu({ session, top, left });
+                  }}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
+                  <IconMore size={15} />
+                </button>
+              </div>
+            );
+          })}
         </div>
 
         <div className="sidebar-footer">
@@ -174,6 +212,27 @@ export function Sidebar({ sessions, onNewChat, onOpenSettings, refreshSessions }
           </button>
         </div>
       </div>
+
+      {chatMenu && (
+        <ChatMenu
+          key={chatMenu.session.id}
+          session={chatMenu.session}
+          pinned={pinnedIds.includes(chatMenu.session.id)}
+          top={chatMenu.top}
+          left={chatMenu.left}
+          onClose={() => setChatMenu(null)}
+          onRename={async (title) => {
+            await rename(chatMenu.session.id, title);
+            setChatMenu(null);
+          }}
+          onTogglePin={() => togglePin(chatMenu.session)}
+          onDelete={() => {
+            const session = chatMenu.session;
+            setChatMenu(null);
+            setPendingDelete(session);
+          }}
+        />
+      )}
 
       {pendingDelete && (
         <div className="confirm-overlay" onClick={() => setPendingDelete(null)}>

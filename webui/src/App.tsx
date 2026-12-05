@@ -76,9 +76,11 @@ function Shell() {
     <div className="app">
       <Sidebar
         sessions={sessions}
+        settings={settings}
         onNewChat={() => navigate("/")}
         onOpenSettings={() => setSettingsOpen(true)}
         refreshSessions={refreshSessions}
+        refreshSettings={refreshSettings}
       />
 
       <Routes>

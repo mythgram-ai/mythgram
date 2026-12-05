@@ -75,6 +75,7 @@ class SessionManager {
         status: live?.status ?? row.status,
         providerId: live?.providerId ?? row.provider_id,
         modelId: live?.modelId ?? row.model_id,
+        createdAt: row.created_at,
         updatedAt: live?.updatedAt ?? row.updated_at,
         totalTokens: live?.usage.total ?? row.total_tokens,
         contextWindow: live?.contextWindow ?? row.context_window,

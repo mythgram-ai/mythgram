@@ -12,6 +12,7 @@ const DEFAULTS: Record<string, unknown> = {
   reasoning_effort: "default",
   temperature: null,
   max_tokens: null,
+  pinned_sessions: [],
 };
 
 function coerce(raw: Record<string, string>) {

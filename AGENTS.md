@@ -158,7 +158,8 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
         │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, send/stop
         │   ├── ModelPicker.tsx ← current provider's model list with search + switch
-        │   ├── Sidebar.tsx    ← 52px icon rail that expands into a chat-history sidebar
+        │   ├── Sidebar.tsx    ← 52px icon rail that expands into a chat-history sidebar with per-chat menu
+        │   ├── ChatMenu.tsx   ← per-chat details popover: status/workspace/model/times/tokens, rename, pin, delete
         │   ├── SettingsModal.tsx ← settings shell, Models panel, providers, add-provider, effort
         │   ├── WorkspacePicker.tsx ← folder browser with absolute paths, "use as default"
         │   └── Icons.tsx      ← inline SVG icon set (no icon package)
@@ -497,7 +498,7 @@ and model pickers are centered overlays (`.picker-overlay` / `.picker-shell`).
 ### Settings keys
 
 `default_workspace`, `default_provider`, `default_model`, `reasoning_effort` (defaults to `default`),
-`temperature`, `max_tokens`.
+`temperature`, `max_tokens`, `pinned_sessions` (array of session ids, sorted first in the sidebar).
 
 ---
 

@@ -62,6 +62,7 @@ export interface SessionSummary {
   status: SessionStatus;
   providerId: string | null;
   modelId: string | null;
+  createdAt: number;
   updatedAt: number;
   totalTokens: number;
   contextWindow: number | null;
@@ -106,6 +107,7 @@ export interface Settings {
   reasoning_effort: string | null;
   temperature: number | null;
   max_tokens: number | null;
+  pinned_sessions: string[];
 }
 
 export interface SettingsResponse {

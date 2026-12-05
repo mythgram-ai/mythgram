@@ -731,7 +731,7 @@ export function SettingsModal({ onClose, onChanged }: Props) {
               <ProviderCard
                 key={provider.id}
                 provider={provider}
-                settings={settings ?? { default_provider: null, default_model: null, default_workspace: null, reasoning_effort: "default", temperature: null, max_tokens: null }}
+                settings={settings ?? { default_provider: null, default_model: null, default_workspace: null, reasoning_effort: "default", temperature: null, max_tokens: null, pinned_sessions: [] }}
                 query={query}
                 onSelectModel={selectModel}
                 onProvidersChanged={() => void reload()}

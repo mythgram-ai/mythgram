@@ -7,6 +7,7 @@ export interface SessionSummary {
   status: string;
   providerId: string | null;
   modelId: string | null;
+  createdAt: number;
   updatedAt: number;
   totalTokens: number;
   contextWindow: number | null;
