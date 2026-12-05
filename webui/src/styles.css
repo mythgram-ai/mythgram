@@ -366,6 +366,24 @@ a:hover {
   padding: 2px 0;
 }
 
+.session-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.session-group + .session-group {
+  margin-top: 12px;
+}
+
+.session-group-label {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--faint);
+  letter-spacing: 0.01em;
+}
+
 .session-item {
   display: flex;
   align-items: center;

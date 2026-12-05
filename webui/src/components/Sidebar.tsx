@@ -63,6 +63,33 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
     return b.updatedAt - a.updatedAt;
   });
 
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const yesterdayStart = new Date(todayStart);
+  yesterdayStart.setDate(todayStart.getDate() - 1);
+  const pinnedSessions = orderedSessions.filter((session) => pinnedIds.includes(session.id));
+  const recentSessions = orderedSessions.filter((session) => !pinnedIds.includes(session.id));
+  const groups = [
+    { key: "pinned", label: "Pinned", sessions: pinnedSessions },
+    {
+      key: "today",
+      label: "Today",
+      sessions: recentSessions.filter((session) => session.updatedAt >= todayStart.getTime()),
+    },
+    {
+      key: "yesterday",
+      label: "Yesterday",
+      sessions: recentSessions.filter(
+        (session) => session.updatedAt >= yesterdayStart.getTime() && session.updatedAt < todayStart.getTime(),
+      ),
+    },
+    {
+      key: "older",
+      label: "Older",
+      sessions: recentSessions.filter((session) => session.updatedAt < yesterdayStart.getTime()),
+    },
+  ].filter((group) => group.sessions.length > 0);
+
   const togglePin = async (session: SessionSummary) => {
     const next = pinnedIds.includes(session.id)
       ? pinnedIds.filter((id) => id !== session.id)
@@ -111,6 +138,50 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
     setOpen(false);
     setChatMenu(null);
     onOpenSettings();
+  };
+
+  const renderSession = (session: SessionSummary) => {
+    const isPinned = pinnedIds.includes(session.id);
+    return (
+      <div
+        key={session.id}
+        className={`session-item${activeId === session.id ? " active" : ""}`}
+        onClick={() => selectSession(session)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectSession(session);
+          }
+        }}
+        role="button"
+        tabIndex={0}
+        title={session.title}
+      >
+        <IconChat size={15} className="session-icon" />
+        <span className="session-title">{session.title || "New chat"}</span>
+        {isPinned && <IconPin size={12} className="pin-mark" />}
+        <span className="session-time">{timeAgo(session.updatedAt)}</span>
+        <button
+          className="session-more"
+          title="Chat options"
+          aria-label="Chat options"
+          aria-expanded={chatMenu?.session.id === session.id}
+          onClick={(e) => {
+            e.stopPropagation();
+            const rect = e.currentTarget.getBoundingClientRect();
+            const width = 264;
+            const menuHeight = 380;
+            const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+            const below = rect.bottom + 6;
+            const top = below + menuHeight <= window.innerHeight - 12 ? below : Math.max(12, rect.top - menuHeight - 6);
+            setChatMenu({ session, top, left });
+          }}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <IconMore size={15} />
+        </button>
+      </div>
+    );
   };
 
   return (
@@ -165,49 +236,12 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
         </div>
         <div className="session-list">
           {sessions.length === 0 && <div className="empty">No chats yet</div>}
-          {orderedSessions.map((session) => {
-            const isPinned = pinnedIds.includes(session.id);
-            return (
-              <div
-                key={session.id}
-                className={`session-item${activeId === session.id ? " active" : ""}`}
-                onClick={() => selectSession(session)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    selectSession(session);
-                  }
-                }}
-                role="button"
-                tabIndex={0}
-                title={session.title}
-              >
-                <IconChat size={15} className="session-icon" />
-                <span className="session-title">{session.title || "New chat"}</span>
-                {isPinned && <IconPin size={12} className="pin-mark" />}
-                <span className="session-time">{timeAgo(session.updatedAt)}</span>
-                <button
-                  className="session-more"
-                  title="Chat options"
-                  aria-label="Chat options"
-                  aria-expanded={chatMenu?.session.id === session.id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const width = 264;
-                    const menuHeight = 380;
-                    const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
-                    const below = rect.bottom + 6;
-                    const top = below + menuHeight <= window.innerHeight - 12 ? below : Math.max(12, rect.top - menuHeight - 6);
-                    setChatMenu({ session, top, left });
-                  }}
-                  onKeyDown={(e) => e.stopPropagation()}
-                >
-                  <IconMore size={15} />
-                </button>
-              </div>
-            );
-          })}
+          {groups.map((group) => (
+            <div className="session-group" key={group.key}>
+              <div className="session-group-label">{group.label}</div>
+              {group.sessions.map(renderSession)}
+            </div>
+          ))}
         </div>
 
         <div className="sidebar-footer">
