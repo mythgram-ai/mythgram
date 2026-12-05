@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { getClass } from "file-icons-js";
+import { getClassWithColor } from "file-icons-js";
 import type { MessageView, ToolCallView } from "../lib/types.ts";
 import { formatTokens } from "../lib/api.ts";
 import { copyText } from "../lib/clipboard.ts";
@@ -137,7 +137,7 @@ function ToolGlyph({ name, size = 14 }: { name: string; size?: number }) {
 }
 
 function FileTarget({ name }: { name: string }) {
-  const iconClass = getClass(name);
+  const iconClass = getClassWithColor(name);
   return (
     <span className="tool-target">
       {iconClass ? (

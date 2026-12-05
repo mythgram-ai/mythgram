@@ -464,7 +464,8 @@ Single source of truth for one session's view.
   (basename only, truncated with the full value in `title`) → optional diff/count metric. Opening replaces
   the leading glyph with a chevron and reveals a quiet left-rail detail with arguments/output. Running rows
   use the same text shine as `Thought`; completed rows are static. File glyphs come from
-  `file-icons-js`; never render absolute paths in the collapsed row.
+  `file-icons-js` via `getClassWithColor` so their original color classes survive; never force a
+  `color` on `.tool-file-glyph` and never render absolute paths in the collapsed row.
 * Finished turns end with a quiet action row: copy (green check on success), like, dislike (both animate
   and mark the chosen reaction with a check), retry (latest turn only), and a `…` menu with sent date/time, working time, output size, and copy
   input/output/turn. Retry posts `/api/sessions/:id/retry`; the `retry` event marks old assistant

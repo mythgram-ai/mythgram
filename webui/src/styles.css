@@ -1952,11 +1952,10 @@ button.chip:hover {
   flex: none;
   font-size: 14px;
   line-height: 1;
-  color: var(--faint);
 }
 
-.tool-file-glyph:before {
-  color: currentColor;
+.tool-file-glyph > svg {
+  color: var(--faint);
 }
 
 .tool-value {
