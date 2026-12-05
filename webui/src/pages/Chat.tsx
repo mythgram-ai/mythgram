@@ -106,7 +106,8 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
 
   const providerId = stream?.providerId ?? settings?.settings.default_provider ?? null;
   const modelId = stream?.modelId ?? settings?.settings.default_model ?? null;
-  const providerName = settings?.providers.find((p) => p.id === providerId)?.name ?? null;
+  const provider = settings?.providers.find((p) => p.id === providerId) ?? null;
+  const providerName = provider?.name ?? null;
 
   return (
     <div className="main">
@@ -140,6 +141,7 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
             onWorkspaceChange={changeWorkspace}
             providerId={providerId}
             providerName={providerName}
+            provider={provider}
             modelId={modelId}
             onModelSelect={(nextProviderId, nextModelId) => void changeModel(nextProviderId, nextModelId)}
             onOpenSettings={onOpenSettings}

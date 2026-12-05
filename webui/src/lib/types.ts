@@ -115,7 +115,7 @@ export interface SettingsResponse {
   datadir: string;
   defaultWorkspace: string;
   platform: string;
-  providers: { id: string; name: string; modelCount: number; hasKey: boolean; isCustom: boolean }[];
+  providers: { id: string; name: string; baseUrl: string; docsUrl?: string; modelCount: number; hasKey: boolean; isCustom: boolean }[];
 }
 
 export interface DirEntry {

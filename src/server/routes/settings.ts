@@ -39,7 +39,15 @@ settingsRouter.get("/", async (_req, res, next) => {
       datadir: datadir.path,
       defaultWorkspace: datadir.defaultWorkspace,
       platform: process.platform,
-      providers: (await listProviderSummaries()).map((p) => ({ id: p.id, name: p.name, modelCount: p.modelCount, hasKey: p.hasKey, isCustom: p.isCustom })),
+      providers: (await listProviderSummaries()).map((p) => ({
+        id: p.id,
+        name: p.name,
+        baseUrl: p.baseUrl,
+        docsUrl: p.docsUrl,
+        modelCount: p.modelCount,
+        hasKey: p.hasKey,
+        isCustom: p.isCustom,
+      })),
     });
   } catch (err) {
     next(err);

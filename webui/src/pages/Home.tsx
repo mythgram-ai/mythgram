@@ -21,7 +21,8 @@ export function Home({ settings, onOpenSettings, refreshSessions, refreshSetting
   const currentWorkspace = workspace || settings?.settings.default_workspace || "";
   const providerId = settings?.settings.default_provider ?? null;
   const modelId = settings?.settings.default_model ?? null;
-  const providerName = settings?.providers.find((p) => p.id === providerId)?.name ?? null;
+  const provider = settings?.providers.find((p) => p.id === providerId) ?? null;
+  const providerName = provider?.name ?? null;
 
   const submit = async (value: string, attachments: Attachment[]) => {
     if (!value && attachments.length === 0) return;
@@ -70,6 +71,7 @@ export function Home({ settings, onOpenSettings, refreshSessions, refreshSetting
           }}
           providerId={providerId}
           providerName={providerName}
+          provider={provider}
           modelId={modelId}
           onModelSelect={(nextProviderId, nextModelId) => void changeModel(nextProviderId, nextModelId)}
           onOpenSettings={onOpenSettings}

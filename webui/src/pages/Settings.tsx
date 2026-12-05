@@ -17,6 +17,7 @@ import {
   IconX,
 } from "../components/Icons.tsx";
 import { WorkspacePicker } from "../components/WorkspacePicker.tsx";
+import { ProviderLink, providerDomain } from "../components/ProviderLogo.tsx";
 
 interface Props {
   onChanged: () => void;
@@ -51,78 +52,6 @@ function parseContextLimit(input: string): number | null {
   if (unit === "k") return Math.round(n * 1_000);
   if (unit === "m") return Math.round(n * 1_000_000);
   return Math.round(n);
-}
-
-const SUBDOMAIN_PREFIXES = new Set([
-  "www",
-  "docs",
-  "api",
-  "console",
-  "integrate",
-  "router",
-  "openai",
-  "api-docs",
-  "inference-docs",
-  "open",
-  "llm",
-  "ai-gateway",
-  "gen",
-  "platform",
-  "cloud",
-  "dashboard",
-  "app",
-  "beta",
-]);
-
-/** Resolve the public website for a provider so its own favicon can be shown. */
-function providerDomain(provider: ProviderSummary): string {
-  const candidates = [provider.docsUrl, provider.baseUrl].filter(Boolean) as string[];
-  for (const raw of candidates) {
-    try {
-      const host = new URL(raw).hostname.replace(/^www\./i, "");
-      if (!host || host === "localhost" || host === "127.0.0.1") continue;
-      if (host === "github.com" && provider.baseUrl) continue;
-      const parts = host.split(".");
-      while (parts.length > 2 && SUBDOMAIN_PREFIXES.has(parts[0])) parts.shift();
-      const domain = parts.join(".");
-      if (domain.includes(".")) return domain;
-    } catch {
-      // Ignore malformed provider URLs and try the next candidate.
-    }
-  }
-  return "";
-}
-
-function providerInitials(name: string): string {
-  const words = name
-    .replace(/[^a-zA-Z0-9 ]/g, " ")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (!words.length) return "?";
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return `${words[0][0]}${words[1][0]}`.toUpperCase();
-}
-
-function ProviderLogo({ provider, size = 30 }: { provider: ProviderSummary | null; size?: number }) {
-  const [failed, setFailed] = useState(false);
-  const domain = provider ? providerDomain(provider) : "";
-  useEffect(() => setFailed(false), [domain]);
-  return (
-    <span className="provider-logo" style={{ width: size, height: size }} title={domain || provider?.name} aria-hidden="true">
-      {domain && !failed ? (
-        <img
-          src={`https://www.google.com/s2/favicons?sz=128&domain=${encodeURIComponent(domain)}`}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <span>{provider ? providerInitials(provider.name) : "?"}</span>
-      )}
-    </span>
-  );
 }
 
 function HeaderEditor({ pairs, onChange }: { pairs: HeaderPair[]; onChange: (pairs: HeaderPair[]) => void }) {
@@ -492,7 +421,7 @@ function ProviderCard({
         tabIndex={0}
         aria-expanded={open}
       >
-        <ProviderLogo provider={provider} size={32} />
+        <ProviderLink provider={provider} size={32} />
         <div className="provider-head-main">
           <div className="provider-title-row">
             <span className="provider-name">{provider.name}</span>
@@ -920,7 +849,7 @@ export function SettingsPage({ onChanged }: Props) {
                 </div>
                 <div className="settings-card-body">
                   <div className="settings-active-model">
-                    <ProviderLogo provider={activeProvider} size={42} />
+                    <ProviderLink provider={activeProvider} size={42} />
                     <div className="settings-active-model-text">
                       <span className="settings-kicker">{activeProvider?.name ?? "No provider selected"}</span>
                       <strong>{settings?.default_model ?? "No model selected"}</strong>

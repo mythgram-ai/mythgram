@@ -3,6 +3,7 @@ import { api, formatBytes } from "../lib/api.ts";
 import type { Attachment } from "../lib/types.ts";
 import { IconArrowUp, IconFolder, IconPaperclip, IconPlusCircle, IconStop } from "./Icons.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { ProviderLogo, type ProviderLogoSource } from "./ProviderLogo.tsx";
 import { WorkspacePicker } from "./WorkspacePicker.tsx";
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
   onWorkspaceChange: (path: string) => void;
   providerId: string | null;
   providerName?: string | null;
+  provider?: ProviderLogoSource | null;
   modelId: string | null;
   onModelSelect: (providerId: string, modelId: string) => void;
   onOpenSettings: () => void;
@@ -33,6 +35,7 @@ export function PromptBox({
   onWorkspaceChange,
   providerId,
   providerName,
+  provider,
   modelId,
   onModelSelect,
   onOpenSettings,
@@ -217,9 +220,10 @@ export function PromptBox({
             setPickerOpen(false);
             setModelPickerOpen((open) => !open);
           }}
-          title="Change model"
+          title={provider ? `${provider.name} · ${modelId ?? "Select model"}` : "Change model"}
         >
-          {modelId ?? "Select model"}
+          {provider && <ProviderLogo provider={provider} size={18} />}
+          <span className="chip-label">{modelId ?? "Select model"}</span>
         </button>
 
         <button className="send-btn" onClick={submit} disabled={!busy && !value.trim() && attachments.length === 0} title={busy ? "Stop" : "Send"}>

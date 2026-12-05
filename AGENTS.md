@@ -158,8 +158,9 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         ├── components/
         │   ├── Messages.tsx   ← message list, tool cards, streaming caret, ContextMeter
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
-        │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, send/stop
+        │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop
         │   ├── ModelPicker.tsx ← current provider's model list with search + switch
+        │   ├── ProviderLogo.tsx ← provider favicon/initials logo and website link (shared by settings and composer)
         │   ├── Sidebar.tsx    ← 52px icon rail that expands into a chat-history sidebar with per-chat menu
         │   ├── ChatMenu.tsx   ← per-chat details popover: status/workspace/model/times/tokens, rename, pin, delete
         │   ├── WorkspacePicker.tsx ← folder browser with absolute paths, "use as default"
@@ -456,14 +457,17 @@ Single source of truth for one session's view.
   and tables must render without throwing.
 * Auto-scroll: pinned to bottom unless the user scrolled up; "jump to latest" when detached.
 * `ContextMeter` in the chat header reads `usage` + `contextWindow` (display only).
+* The composer model chip renders the active provider's logo before the model id. `/api/settings`
+  includes each provider's `baseUrl` and `docsUrl` so the UI can resolve the logo without another call.
 
 ### Settings
 
 `/settings` is a page with a left rail: **Models**, **Preferences**, **About**. Models lists every
 provider with a logo resolved from the provider's `docsUrl`/`baseUrl` domain (Google favicon service,
-initials fallback), key entry, save, "fetch models", model search/selection, manual context (`k`/`m`) +
-vision overrides, custom headers, and per-provider reasoning. Custom providers also expose an "Add model
-manually" form (model id, context limit, output limit, vision) and a trash button on manual rows.
+initials fallback); the logo is a link to the provider website. Cards also have key entry, save,
+"fetch models", model search/selection, manual context (`k`/`m`) + vision overrides, custom headers, and
+per-provider reasoning. Custom providers also expose an "Add model manually" form (model id, context
+limit, output limit, vision) and a trash button on manual rows.
 Preferences handles the active model, default reasoning effort (`default` | `high` | `low` | `medium` |
 `max` + custom), and workspace. About shows datadir/workspace/platform/provider counts.
 `settings-main > * { max-width: 980px; }` keeps the page readable on wide screens.

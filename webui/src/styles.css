@@ -749,6 +749,26 @@ button.chip:hover {
   flex: none;
 }
 
+.chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip .provider-logo {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-2);
+}
+
+.chip .provider-logo img {
+  width: 80%;
+  height: 80%;
+}
+
 .rot90 {
   transform: rotate(90deg);
 }
@@ -1991,6 +2011,52 @@ button.chip:hover {
   background: var(--surface);
   border: 1px solid var(--line);
   overflow: hidden;
+}
+
+.provider-logo-link {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  border-radius: 9px;
+  text-decoration: none;
+  transition: background 0.12s ease;
+}
+
+.provider-logo-external {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--fg);
+  opacity: 0;
+  transform: scale(0.85);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.provider-logo-link:hover .provider-logo-external,
+.provider-logo-link:focus-visible .provider-logo-external {
+  opacity: 1;
+  transform: none;
+}
+
+.provider-logo-link:hover {
+  background: var(--hover);
+}
+
+.provider-logo-link:hover .provider-logo {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+
+.provider-logo-link:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
 }
 
 .provider-logo img {
