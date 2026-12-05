@@ -23,6 +23,8 @@ export interface MessageView {
   role: "user" | "assistant";
   text: string;
   reasoning?: string;
+  reasoningStartedAt?: number;
+  reasoningEndedAt?: number;
   done: boolean;
   aborted?: boolean;
   createdAt: number;

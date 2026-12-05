@@ -51,6 +51,8 @@ export interface MessageView {
   role: "user" | "assistant";
   text: string;
   reasoning?: string;
+  reasoningStartedAt?: number;
+  reasoningEndedAt?: number;
   done: boolean;
   createdAt: number;
   attachments?: Attachment[];
@@ -125,6 +127,10 @@ export function materialize(events: { seq: number; type: string; data: string; t
   const byId = new Map<string, MessageView>();
   const toolIndex = new Map<string, ToolCallView>();
 
+  const closeReasoning = (msg: MessageView | undefined, ts: number) => {
+    if (msg?.reasoningStartedAt != null && msg.reasoningEndedAt == null) msg.reasoningEndedAt = ts;
+  };
+
   for (const ev of events) {
     let payload: any;
     try {
@@ -162,16 +168,23 @@ export function materialize(events: { seq: number; type: string; data: string; t
       }
       case "text_delta": {
         const msg = byId.get(payload.messageId);
-        if (msg) msg.text += payload.text ?? "";
+        if (msg) {
+          closeReasoning(msg, ev.ts);
+          msg.text += payload.text ?? "";
+        }
         break;
       }
       case "reasoning_delta": {
         const msg = byId.get(payload.messageId);
-        if (msg) msg.reasoning = (msg.reasoning ?? "") + (payload.text ?? "");
+        if (msg) {
+          if (msg.reasoningStartedAt == null) msg.reasoningStartedAt = ev.ts;
+          msg.reasoning = (msg.reasoning ?? "") + (payload.text ?? "");
+        }
         break;
       }
       case "tool_call": {
         const msg = byId.get(payload.messageId);
+        closeReasoning(msg, ev.ts);
         const view: ToolCallView = {
           id: payload.toolCallId,
           name: payload.name,
@@ -193,13 +206,22 @@ export function materialize(events: { seq: number; type: string; data: string; t
       }
       case "message_end": {
         const msg = byId.get(payload.messageId);
-        if (msg) msg.done = true;
+        if (msg) {
+          closeReasoning(msg, ev.ts);
+          msg.done = true;
+        }
+        break;
+      }
+      case "status": {
+        if (payload.status !== "running") for (const msg of messages) closeReasoning(msg, ev.ts);
         break;
       }
       case "error": {
         const last = messages[messages.length - 1];
-        if (last?.role === "assistant") last.error = payload.message;
-        else
+        if (last?.role === "assistant") {
+          closeReasoning(last, ev.ts);
+          last.error = payload.message;
+        } else
           messages.push({
             id: `err_${ev.seq}`,
             role: "assistant",

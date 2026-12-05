@@ -1,8 +1,8 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { MessageView, ToolCallView } from "../lib/types.ts";
 import { formatTokens } from "../lib/api.ts";
 import { Markdown } from "./Markdown.tsx";
-import { IconChevron, IconTool } from "./Icons.tsx";
+import { IconBrain, IconChevron, IconChevronDown, IconTool } from "./Icons.tsx";
 import { Logo } from "./Logo.tsx";
 
 function prettyArgs(args: string): string {
@@ -69,20 +69,82 @@ const UserMessage = memo(function UserMessage({ message }: { message: MessageVie
   );
 });
 
+function formatThoughtDuration(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 1) return "<1s";
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest ? `${minutes}m ${rest}s` : `${minutes}m`;
+}
+
+const Thought = memo(function Thought({ message }: { message: MessageView }) {
+  const active = message.reasoningStartedAt != null && message.reasoningEndedAt == null && !message.done;
+  const [open, setOpen] = useState(active);
+  const [now, setNow] = useState(() => Date.now());
+  const wasActive = useRef(active);
+  const content = useRef<HTMLDivElement>(null);
+  const bodyId = useId();
+
+  useEffect(() => {
+    if (wasActive.current === active) return;
+    wasActive.current = active;
+    setOpen(active);
+  }, [active]);
+
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [active]);
+
+  useEffect(() => {
+    if (!open || !active) return;
+    const el = content.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [message.reasoning, open, active]);
+
+  const start = message.reasoningStartedAt;
+  const end = message.reasoningEndedAt ?? (active ? now : null);
+  const duration = start != null && end != null ? formatThoughtDuration(end - start) : null;
+  const label = "Thought";
+
+  return (
+    <div className={`thought${open ? " open" : ""}${active ? " active" : ""}`}>
+      <button
+        type="button"
+        className="thought-trigger"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-controls={bodyId}
+        title={open ? "Hide reasoning" : "Show reasoning"}
+      >
+        <span className="thought-icon" aria-hidden="true">
+          {open ? <IconChevronDown size={14} /> : <IconBrain size={14} />}
+        </span>
+        <span className="thought-label">{label}</span>
+        {duration && <span className="thought-time">for {duration}</span>}
+      </button>
+      <div className="thought-body" id={bodyId} aria-hidden={!open}>
+        <div className="thought-body-inner">
+          <div className="thought-content" ref={content}>
+            {message.reasoning}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+
 const AssistantMessage = memo(function AssistantMessage({ message, streaming }: { message: MessageView; streaming: boolean }) {
-  const [showReasoning, setShowReasoning] = useState(false);
   const hasText = message.text.trim().length > 0;
 
   if (!hasText && !message.reasoning && !message.toolCalls?.length && !message.error) return null;
 
   return (
     <div className="assistant-message">
-      {message.reasoning ? (
-        <details className="reasoning" open={showReasoning} onToggle={(e) => setShowReasoning((e.target as HTMLDetailsElement).open)}>
-          <summary>Reasoning</summary>
-          <div style={{ marginTop: 6 }}>{message.reasoning}</div>
-        </details>
-      ) : null}
+      {message.reasoning ? <Thought message={message} /> : null}
 
       {message.toolCalls?.map((call) => <ToolCall key={call.id} call={call} />)}
 

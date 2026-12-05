@@ -444,6 +444,9 @@ Single source of truth for one session's view.
 * `reset` event → close and re-`open()` for a fresh snapshot.
 * On a `status` transition out of `running` with an unfinished assistant message, the message is closed
   (`done`, `aborted`) so the Working indicator cannot hang after an abort.
+* Reasoning timing is derived on the event path: the first `reasoning_delta` sets `reasoningStartedAt`;
+  the next text/tool/message_end/status event sets `reasoningEndedAt`. `materialize()` mirrors this so
+  snapshots and reloads keep the same duration.
 * `es.onerror` lets EventSource auto-reconnect (`retry: 1000` from the server); `?after=` /
   `Last-Event-ID` guarantee no gaps or duplicates.
 
@@ -453,6 +456,10 @@ Single source of truth for one session's view.
   content, tool cards (name, args, status, output, duration), error text, and one animated Working
   indicator while the turn is active: a small fast-rotating blue/cyan mesh orb with a cyan pulse ring,
   white flash, and metallic text shine. No per-tool branding, spinner, dots, or streaming caret.
+* Reasoning is a custom disclosure card (`Thought`), not `<details>`: brain icon when closed, chevron
+  when open, live duration (`Thought for 3s` → `Thought for 1m 3s`), auto-open on the first reasoning
+  delta, auto-close when reasoning ends, a fast sheen while active, and a reduced-motion fallback.
+  `aria-expanded`/`aria-controls` are required; keep the trigger keyboard-operable.
 * `Markdown.tsx` + `lib/markdown.ts` — GitHub-flavoured: headings, tables, task lists, strikethrough,
   autolinks, nested lists, blockquotes, fenced code with highlight.js, footnotes; HTML sanitised by
   DOMPurify. Output is split into memoized blocks so per-token cost stays flat. Partial/unclosed fences

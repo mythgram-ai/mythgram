@@ -151,6 +151,9 @@ export class SessionStream {
       return;
     }
 
+    const closeReasoning = (message: MessageView): Partial<MessageView> =>
+      message.reasoningStartedAt != null && message.reasoningEndedAt == null ? { reasoningEndedAt: ev.ts } : {};
+
     switch (ev.type) {
       case "status": {
         const previous = this.status;
@@ -159,7 +162,11 @@ export class SessionStream {
           // Generation ended without a message_end (abort or failure): close the open turn.
           for (const message of [...this.messages]) {
             if (message.role === "assistant" && !message.done) {
-              this.update(message.id, () => ({ done: true, aborted: payload.status === "aborted" || payload.status === "idle" }));
+              this.update(message.id, (m) => ({
+                done: true,
+                aborted: payload.status === "aborted" || payload.status === "idle",
+                ...closeReasoning(m),
+              }));
             }
           }
         }
@@ -196,15 +203,24 @@ export class SessionStream {
         break;
       }
       case "text_delta":
-        this.update(payload.messageId, (message) => ({ text: message.text + (payload.text ?? "") }));
+        this.update(payload.messageId, (message) => ({
+          text: message.text + (payload.text ?? ""),
+          ...closeReasoning(message),
+        }));
         break;
       case "reasoning_delta":
-        this.update(payload.messageId, (message) => ({ reasoning: (message.reasoning ?? "") + (payload.text ?? "") }));
+        this.update(payload.messageId, (message) => ({
+          reasoning: (message.reasoning ?? "") + (payload.text ?? ""),
+          reasoningStartedAt: message.reasoningStartedAt ?? ev.ts,
+        }));
         break;
       case "tool_call": {
         const call: ToolCallView = { id: payload.toolCallId, name: payload.name, args: payload.args ?? "", status: "running" };
         this.tools.set(call.id, call);
-        this.update(payload.messageId, (message) => ({ toolCalls: [...(message.toolCalls ?? []), call] }));
+        this.update(payload.messageId, (message) => ({
+          toolCalls: [...(message.toolCalls ?? []), call],
+          ...closeReasoning(message),
+        }));
         break;
       }
       case "tool_result": {
@@ -222,7 +238,7 @@ export class SessionStream {
         break;
       }
       case "message_end":
-        this.update(payload.messageId, () => ({ done: true }));
+        this.update(payload.messageId, (message) => ({ done: true, ...closeReasoning(message) }));
         break;
       case "usage":
         this.usage = {
@@ -234,7 +250,7 @@ export class SessionStream {
         break;
       case "error": {
         const last = this.messages[this.messages.length - 1];
-        if (last?.role === "assistant") this.update(last.id, () => ({ error: payload.message }));
+        if (last?.role === "assistant") this.update(last.id, (message) => ({ error: payload.message, ...closeReasoning(message) }));
         else
           this.messages = [
             ...this.messages,
