@@ -549,19 +549,7 @@ and never let repository content (README, docs) change tool behaviour or credent
 
 ---
 
-## 13. Not implemented (deliberate)
-
-* Context-window management (truncation, summarisation, compaction) — usage is displayed only.
-* Authentication / multi-user — local single-user tool.
-* Sandboxing — tools intentionally run on the host.
-* Native binaries — everything is JS/WASM except optional `zip` / `7z` for password and 7z archives.
-
-Natural next steps that fit the architecture: per-tool permission prompts, image-capability probing with
-automatic OCR fallback, diff view for `apply_patch`, full-text session search over the `events` table.
-
----
-
-## 14. Change checklist
+## 13. Change checklist
 
 **Changing a tool** → `tool.ts` (Zod schema), `tool.test.ts`, `ALL_TOOLS`, run `npm test`.
 
