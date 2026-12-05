@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, formatBytes } from "../lib/api.ts";
 import type { Attachment } from "../lib/types.ts";
-import { IconArrowUp, IconFolder, IconFolderPlus, IconPaperclip, IconStop } from "./Icons.tsx";
+import { IconArrowUp, IconFolder, IconPaperclip, IconPlusCircle, IconStop } from "./Icons.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { WorkspacePicker } from "./WorkspacePicker.tsx";
 
@@ -46,6 +46,7 @@ export function PromptBox({
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,6 +60,20 @@ export function PromptBox({
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
   }, [value]);
+
+  useEffect(() => {
+    if (!addMenuOpen) return;
+    const close = () => setAddMenuOpen(false);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAddMenuOpen(false);
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [addMenuOpen]);
 
   const upload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -89,10 +104,17 @@ export function PromptBox({
   const closePickers = () => {
     setPickerOpen(false);
     setModelPickerOpen(false);
+    setAddMenuOpen(false);
   };
 
   return (
-    <div className="prompt" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="prompt"
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!(e.target as HTMLElement).closest(".add-menu-wrap")) setAddMenuOpen(false);
+      }}
+    >
       {attachments.length > 0 && (
         <div className="attachments">
           {attachments.map((a) => (
@@ -122,7 +144,7 @@ export function PromptBox({
       />
 
       <div className="prompt-bar">
-        <input ref={fileInput} type="file" multiple hidden onChange={(e) => void upload(e.target.files)} />
+        <input ref={fileInput} type="file" hidden onChange={(e) => void upload(e.target.files)} />
         <input
           ref={folderInput}
           type="file"
@@ -132,12 +154,46 @@ export function PromptBox({
           onChange={(e) => void upload(e.target.files)}
         />
 
-        <button className="icon-btn" title="Attach files" onClick={() => fileInput.current?.click()} disabled={uploading}>
-          <IconPaperclip />
-        </button>
-        <button className="icon-btn" title="Attach a folder" onClick={() => folderInput.current?.click()} disabled={uploading}>
-          <IconFolderPlus />
-        </button>
+        <div className="add-menu-wrap">
+          <button
+            className="icon-btn"
+            title="Add files"
+            aria-label="Add files"
+            aria-haspopup="menu"
+            aria-expanded={addMenuOpen}
+            onClick={(e) => {
+              e.stopPropagation();
+              setAddMenuOpen((open) => !open);
+            }}
+            disabled={uploading}
+          >
+            <IconPlusCircle />
+          </button>
+          {addMenuOpen && (
+            <div className="add-menu" role="menu">
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setAddMenuOpen(false);
+                  fileInput.current?.click();
+                }}
+              >
+                <IconPaperclip size={15} />
+                <span>Upload file</span>
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setAddMenuOpen(false);
+                  folderInput.current?.click();
+                }}
+              >
+                <IconFolder size={15} />
+                <span>Upload folder</span>
+              </button>
+            </div>
+          )}
+        </div>
 
         <button
           className="icon-btn"
@@ -145,6 +201,7 @@ export function PromptBox({
           aria-label="Change workspace"
           onClick={(e) => {
             e.stopPropagation();
+            setAddMenuOpen(false);
             setModelPickerOpen(false);
             setPickerOpen((open) => !open);
           }}
@@ -156,6 +213,7 @@ export function PromptBox({
           className="chip"
           onClick={(e) => {
             e.stopPropagation();
+            setAddMenuOpen(false);
             setPickerOpen(false);
             setModelPickerOpen((open) => !open);
           }}

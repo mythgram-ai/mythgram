@@ -20,6 +20,13 @@ export const IconPlus = ({ size = 16 }: IconProps) => (
   </svg>
 );
 
+export const IconPlusCircle = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 8v8M8 12h8" />
+  </svg>
+);
+
 export const IconArrowUp = ({ size = 16 }: IconProps) => (
   <svg {...base(size)}>
     <path d="M12 19V5M6 11l6-6 6 6" />
@@ -41,13 +48,6 @@ export const IconPaperclip = ({ size = 16 }: IconProps) => (
 export const IconFolder = ({ size = 16 }: IconProps) => (
   <svg {...base(size)}>
     <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2c.7 0 1.3.3 1.8.8l.9 1h6.1A2.5 2.5 0 0 1 20 9.3v7.2A2.5 2.5 0 0 1 17.5 19h-12A2.5 2.5 0 0 1 3 16.5z" />
-  </svg>
-);
-
-export const IconFolderPlus = ({ size = 16 }: IconProps) => (
-  <svg {...base(size)}>
-    <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2c.7 0 1.3.3 1.8.8l.9 1h6.1A2.5 2.5 0 0 1 20 9.3v7.2A2.5 2.5 0 0 1 17.5 19h-12A2.5 2.5 0 0 1 3 16.5z" />
-    <path d="M12 11v5M9.5 13.5h5" />
   </svg>
 );
 

@@ -156,7 +156,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         ├── components/
         │   ├── Messages.tsx   ← message list, tool cards, streaming caret, ContextMeter
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
-        │   ├── PromptBox.tsx  ← composer: textarea, attachments, workspace + model pickers, send/stop
+        │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, send/stop
         │   ├── ModelPicker.tsx ← current provider's model list with search + switch
         │   ├── Sidebar.tsx    ← 52px icon rail that expands into a chat-history sidebar
         │   ├── SettingsModal.tsx ← settings shell, Models panel, providers, add-provider, effort
