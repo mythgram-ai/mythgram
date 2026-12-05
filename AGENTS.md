@@ -465,6 +465,9 @@ Single source of truth for one session's view.
   autolinks, nested lists, blockquotes, fenced code with highlight.js, footnotes; HTML sanitised by
   DOMPurify. Output is split into memoized blocks so per-token cost stays flat. Partial/unclosed fences
   and tables must render without throwing.
+* Chat rhythm uses one scale: `32px` between turns, `16px` around the brand, assistant body and Working
+  row, and `12px` between blocks inside an assistant message. Do not add per-component margins that
+  double the flex gaps.
 * Auto-scroll: pinned to bottom unless the user scrolled up; "jump to latest" when detached.
 * `ContextMeter` in the chat header reads `usage` + `contextWindow` (display only).
 * The composer model chip renders the active provider's logo before the model id. `/api/settings`
