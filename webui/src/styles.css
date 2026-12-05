@@ -398,9 +398,20 @@ a:hover {
 
 .pin-mark {
   flex: none;
-  color: var(--fg);
+  color: var(--faint);
   opacity: 0.9;
   stroke-width: 2;
+}
+
+.session-icon {
+  flex: none;
+  opacity: 0.72;
+  transition: opacity 0.12s;
+}
+
+.session-item:hover .session-icon,
+.session-item.active .session-icon {
+  opacity: 1;
 }
 
 .session-title {

@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import type { SessionSummary, SettingsResponse } from "../lib/types.ts";
 import { api } from "../lib/api.ts";
 import { ChatMenu } from "./ChatMenu.tsx";
-import { IconHome, IconMore, IconPin, IconPlus, IconSettings, IconSidebar, IconX } from "./Icons.tsx";
+import { IconChat, IconHome, IconMore, IconPin, IconPlus, IconSettings, IconSidebar, IconX } from "./Icons.tsx";
 import { Logo } from "./Logo.tsx";
 
 interface Props {
@@ -182,8 +182,9 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
                 tabIndex={0}
                 title={session.title}
               >
-                {isPinned && <IconPin size={16} className="pin-mark" />}
+                <IconChat size={15} className="session-icon" />
                 <span className="session-title">{session.title || "New chat"}</span>
+                {isPinned && <IconPin size={12} className="pin-mark" />}
                 <span className="session-time">{timeAgo(session.updatedAt)}</span>
                 <button
                   className="session-more"
