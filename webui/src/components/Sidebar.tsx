@@ -169,11 +169,22 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
           onClick={(e) => {
             e.stopPropagation();
             const rect = e.currentTarget.getBoundingClientRect();
-            const width = 264;
-            const menuHeight = 380;
-            const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
-            const below = rect.bottom + 6;
-            const top = below + menuHeight <= window.innerHeight - 12 ? below : Math.max(12, rect.top - menuHeight - 6);
+            const app = document.querySelector(".app");
+            const scale = app ? Number(getComputedStyle(app).zoom) || 1 : 1;
+            const railRect = e.currentTarget.closest(".rail")?.getBoundingClientRect();
+            const menuWidth = 380;
+            const menuHeight = 490;
+            const availableWidth = window.innerWidth / scale;
+            const availableHeight = window.innerHeight / scale;
+            const preferredLeft = ((railRect?.right ?? rect.right) + 8) / scale;
+            const left =
+              preferredLeft + menuWidth <= availableWidth - 12 / scale
+                ? preferredLeft
+                : Math.max(12 / scale, (availableWidth - menuWidth) / 2);
+            const top = Math.max(
+              12 / scale,
+              Math.min(rect.top / scale - 8, availableHeight - menuHeight - 12 / scale),
+            );
             setChatMenu({ session, top, left });
           }}
           onKeyDown={(e) => e.stopPropagation()}
@@ -264,6 +275,9 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
           key={chatMenu.session.id}
           session={chatMenu.session}
           pinned={pinnedIds.includes(chatMenu.session.id)}
+          providerName={
+            settings?.providers.find((provider) => provider.id === chatMenu.session.providerId)?.name ?? null
+          }
           top={chatMenu.top}
           left={chatMenu.left}
           onClose={() => setChatMenu(null)}

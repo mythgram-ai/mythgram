@@ -89,6 +89,13 @@ export const IconCheck = ({ size = 14 }: IconProps) => (
   </svg>
 );
 
+export const IconCopy = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" />
+  </svg>
+);
+
 export const IconX = ({ size = 14 }: IconProps) => (
   <svg {...base(size)}>
     <path d="M6 6l12 12M18 6L6 18" />

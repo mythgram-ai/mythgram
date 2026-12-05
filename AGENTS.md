@@ -162,7 +162,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── ModelPicker.tsx ← current provider's model list with search + switch
         │   ├── ProviderLogo.tsx ← provider favicon/initials logo and website link (shared by settings and composer)
         │   ├── Sidebar.tsx    ← 52px icon rail that expands into a chat-history sidebar with per-chat menu
-        │   ├── ChatMenu.tsx   ← per-chat details popover: status/workspace/model/times/tokens, rename, pin, delete
+        │   ├── ChatMenu.tsx   ← 380px chat-details flyout: status/workspace/provider/model/times/tokens, copy, rename, pin, delete
         │   ├── WorkspacePicker.tsx ← folder browser with absolute paths, "use as default"
         │   ├── Logo.tsx       ← inline masked app mark used by the rail and sidebar
         │   └── Icons.tsx      ← inline SVG icon set (no icon package)

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { SessionSummary } from "../lib/types.ts";
-import { IconPencil, IconPin, IconTrash, IconX } from "./Icons.tsx";
+import { IconCheck, IconCopy, IconPencil, IconPin, IconTrash, IconX } from "./Icons.tsx";
 
 interface Props {
   session: SessionSummary;
   pinned: boolean;
+  providerName?: string | null;
   top: number;
   left: number;
   onClose: () => void;
@@ -24,7 +25,45 @@ function formatCount(value: number): string {
   return String(value);
 }
 
-export function ChatMenu({ session, pinned, top, left, onClose, onRename, onTogglePin, onDelete }: Props) {
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timer.current) window.clearTimeout(timer.current);
+    };
+  }, []);
+
+  const copy = () => {
+    if (!navigator.clipboard) return;
+    void navigator.clipboard
+      .writeText(value)
+      .then(() => {
+        setCopied(true);
+        if (timer.current) window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => setCopied(false), 1400);
+      })
+      .catch(() => {});
+  };
+
+  return (
+    <button
+      type="button"
+      className="chat-menu-copy"
+      onClick={(event) => {
+        event.stopPropagation();
+        copy();
+      }}
+      title={`Copy ${label}`}
+      aria-label={`Copy ${label}`}
+    >
+      {copied ? <IconCheck size={12} /> : <IconCopy size={12} />}
+    </button>
+  );
+}
+
+export function ChatMenu({ session, pinned, providerName, top, left, onClose, onRename, onTogglePin, onDelete }: Props) {
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState(session.title || "New chat");
   const [busy, setBusy] = useState(false);
@@ -99,7 +138,7 @@ export function ChatMenu({ session, pinned, top, left, onClose, onRename, onTogg
   };
 
   const status = session.status ? session.status[0].toUpperCase() + session.status.slice(1) : "—";
-  const model = session.providerId && session.modelId ? `${session.providerId} / ${session.modelId}` : session.modelId ?? "Not set";
+  const model = session.modelId ?? "Not set";
   const tokens = `${formatCount(session.totalTokens)}${session.contextWindow ? ` / ${formatCount(session.contextWindow)}` : ""}`;
 
   return (
@@ -111,63 +150,87 @@ export function ChatMenu({ session, pinned, top, left, onClose, onRename, onTogg
       onClick={(e) => e.stopPropagation()}
     >
       <div className="chat-menu-head">
-        {renaming ? (
-          <input
-            ref={inputRef}
-            className="chat-menu-input"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void saveRename();
-              }
-            }}
-            disabled={busy}
-          />
-        ) : (
-          <div className="chat-menu-title">{session.title || "New chat"}</div>
-        )}
-        <button className="icon-btn" onClick={onClose} title="Close">
-          <IconX size={13} />
+        <div className="chat-menu-heading">
+          <span className="chat-menu-eyebrow">Chat details</span>
+          {renaming ? (
+            <input
+              ref={inputRef}
+              className="chat-menu-input"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void saveRename();
+                }
+              }}
+              disabled={busy}
+            />
+          ) : (
+            <div className="chat-menu-title" title={session.title || "New chat"}>
+              {session.title || "New chat"}
+            </div>
+          )}
+        </div>
+        <button className="chat-menu-close" onClick={onClose} title="Close" aria-label="Close">
+          <IconX size={14} />
         </button>
       </div>
 
       {renaming ? (
-        <div className="chat-menu-rename-actions">
-          <button
-            className="btn"
-            onClick={() => {
-              setRenaming(false);
-              setTitle(session.title || "New chat");
-              setError(null);
-            }}
-            disabled={busy}
-          >
-            Cancel
-          </button>
-          <button className="btn primary" onClick={() => void saveRename()} disabled={busy}>
-            {busy ? "Saving…" : "Save"}
-          </button>
-        </div>
+        <>
+          <p className="chat-menu-hint">Enter a new name for this chat.</p>
+          <div className="chat-menu-rename-actions">
+            <button
+              className="btn"
+              onClick={() => {
+                setRenaming(false);
+                setTitle(session.title || "New chat");
+                setError(null);
+              }}
+              disabled={busy}
+            >
+              Cancel
+            </button>
+            <button className="btn primary" onClick={() => void saveRename()} disabled={busy}>
+              {busy ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </>
       ) : (
         <>
-          <div className="chat-menu-info">
-            <div className="chat-menu-row">
-              <span className="chat-menu-label">Status</span>
-              <span className="chat-menu-value">{status}</span>
-            </div>
-            <div className="chat-menu-row">
+          <div className="chat-menu-statusline">
+            <span className={`chat-menu-status ${session.status ?? ""}`}>
+              <span className={`dot ${session.status ?? ""}`} />
+              {status}
+            </span>
+            <span className="chat-menu-id" title={session.id}>
+              #{session.id.slice(0, 8)}
+            </span>
+          </div>
+
+          <div className="chat-menu-details">
+            <div className="chat-menu-row with-action">
               <span className="chat-menu-label">Workspace</span>
               <span className="chat-menu-value mono" title={session.workspace}>
                 {session.workspace}
               </span>
+              <CopyButton value={session.workspace} label="workspace path" />
             </div>
-            <div className="chat-menu-row">
+            {providerName && (
+              <div className="chat-menu-row">
+                <span className="chat-menu-label">Provider</span>
+                <span className="chat-menu-value" title={providerName}>
+                  {providerName}
+                </span>
+              </div>
+            )}
+            <div className="chat-menu-row with-action">
               <span className="chat-menu-label">Model</span>
               <span className="chat-menu-value mono" title={model}>
                 {model}
               </span>
+              <CopyButton value={model} label="model" />
             </div>
             <div className="chat-menu-row">
               <span className="chat-menu-label">Created</span>
@@ -185,21 +248,23 @@ export function ChatMenu({ session, pinned, top, left, onClose, onRename, onTogg
 
           <div className="chat-menu-divider" />
 
-          <button
-            className="chat-menu-item"
-            onClick={() => {
-              setRenaming(true);
-              setError(null);
-            }}
-          >
-            <IconPencil size={14} /> Rename
-          </button>
-          <button className="chat-menu-item" onClick={() => void togglePin()}>
-            <IconPin size={14} /> {pinned ? "Unpin" : "Pin"}
-          </button>
-          <button className="chat-menu-item danger" onClick={onDelete}>
-            <IconTrash size={14} /> Delete
-          </button>
+          <div className="chat-menu-actions">
+            <button
+              className="chat-menu-item"
+              onClick={() => {
+                setRenaming(true);
+                setError(null);
+              }}
+            >
+              <IconPencil size={14} /> Rename
+            </button>
+            <button className="chat-menu-item" onClick={() => void togglePin()}>
+              <IconPin size={14} /> {pinned ? "Unpin" : "Pin"}
+            </button>
+            <button className="chat-menu-item danger" onClick={onDelete}>
+              <IconTrash size={14} /> Delete
+            </button>
+          </div>
         </>
       )}
 
