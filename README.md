@@ -14,8 +14,8 @@ when the tab closes, and the UI attaches to a live event stream with gap-free re
 
 - **Native tool calling only.** All 15 tools are declared as real function definitions (`tools: [...]`)
   and executed from the model's `tool_calls`. No XML/Markdown/JSON-in-text protocol, ever.
-- **Zod schemas** for every tool, converted from the JSON schemas in `data.md`.
-- **OpenAI-compatible providers.** 40 built-in providers, custom providers, and local Ollama /
+- **Zod schemas** for every tool, converted to JSON Schema function definitions at request time.
+- **OpenAI-compatible providers.** 37 built-in providers, custom providers, and local Ollama /
   LM Studio. Models are discovered from `/v1/models` and cached with context window, pricing and
   vision metadata; anything missing can be entered manually (`128k`, `1m`, `200000`).
 - **Live streaming.** Provider deltas go straight to the browser over SSE (`requestAnimationFrame`
@@ -125,7 +125,6 @@ src/
   tools/             one folder per tool: tool.ts + tool.test.ts, index.ts
   worker/            worker_threads SQLite writer
 webui/               React 19 + Vite frontend (pages/, components/, lib/)
-data.md              source of truth for the tool JSON schemas
 ```
 
 ### Streaming pipeline

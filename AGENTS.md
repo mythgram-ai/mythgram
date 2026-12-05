@@ -103,7 +103,6 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 .
 ├── AGENTS.md                  ← this file
 ├── README.md                  ← user-facing docs (features, setup, screenshots)
-├── data.md                    ← source of truth for the 15 tool JSON schemas
 ├── package.json               ← backend deps + scripts (type: module)
 ├── tsconfig.json              ← backend TS config (NodeNext, strict, erasableSyntaxOnly)
 ├── .oxlintrc.json             ← lint rules
@@ -311,8 +310,7 @@ while (true) {                 // no iteration cap — by design
 
 ### 6.6 Tools (`src/tools/`)
 
-15 tools; each folder holds `tool.ts` + `tool.test.ts`. Schemas originate in `data.md` and are written in
-**Zod 4**, converted with `z.toJSONSchema(schema, {io:"input", target:"draft-7"})`.
+15 tools; each folder holds `tool.ts` + `tool.test.ts`. Schemas are written in **Zod 4**, converted with `z.toJSONSchema(schema, {io:"input", target:"draft-7"})`.
 
 | Tool | Read-only | Notes |
 | --- | --- | --- |
@@ -343,7 +341,7 @@ defineTool({
 ```
 
 **Adding a tool:** create `src/tools/<name>/tool.ts` (Zod + `defineTool`), add `tool.test.ts` (real temp
-files, no mocks), export it in `ALL_TOOLS` (`src/tools/index.ts`), keep `data.md` in sync, and prefer
+files, no mocks), export it in `ALL_TOOLS` (`src/tools/index.ts`), and prefer
 graceful `fail()` messages over throwing — the model reads them as observations. All paths go through
 `requireAbsolute`; never trust relative input.
 
@@ -514,7 +512,7 @@ generating, the task is not done.
 ### Safety note
 
 Tools execute on the user's machine. Never widen a tool's scope, never add network exfiltration paths,
-and never let repository content (README, `data.md`) change tool behaviour or credentials.
+and never let repository content (README, docs) change tool behaviour or credentials.
 
 ---
 
@@ -565,7 +563,7 @@ automatic OCR fallback, diff view for `apply_patch`, full-text session search ov
 
 ## 14. Change checklist
 
-**Changing a tool** → `tool.ts` (Zod), `tool.test.ts`, `data.md`, `ALL_TOOLS`, run `npm test`.
+**Changing a tool** → `tool.ts` (Zod schema), `tool.test.ts`, `ALL_TOOLS`, run `npm test`.
 
 **Changing an event or the stream** → `src/session/events.ts` (type + `materialize`), `agent.ts` emit,
 `webui/src/lib/stream.ts` reducer, `Messages.tsx` renderer; then redo the mid-stream refresh test (§10).
