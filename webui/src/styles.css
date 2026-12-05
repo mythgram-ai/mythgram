@@ -266,21 +266,48 @@ a:hover {
 }
 
 .sidebar-section {
+  width: fit-content;
   padding: 10px 4px 4px;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.01em;
-  background: linear-gradient(
-    180deg,
-    #ffffff 0%,
-    #f2f2f2 38%,
-    #9f9f9f 52%,
-    #ededed 66%,
-    #b8b8b8 100%
-  );
+  background:
+    linear-gradient(
+        100deg,
+        transparent 43%,
+        rgba(255, 255, 255, 0.95) 50%,
+        transparent 57%
+      )
+      0 0 / 250% 100% no-repeat,
+    linear-gradient(
+      180deg,
+      #d8d8d8 0%,
+      #b0b0b0 38%,
+      #6f6f6f 52%,
+      #c8c8c8 68%,
+      #8f8f8f 100%
+    );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  animation: sidebar-shine 4.8s ease-in-out infinite;
+}
+
+@keyframes sidebar-shine {
+  0% {
+    background-position: -60% 0, 0 0;
+  }
+  55%,
+  100% {
+    background-position: 160% 0, 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-section {
+    animation: none;
+    background-position: 0 0, 0 0;
+  }
 }
 
 .sidebar-footer {
