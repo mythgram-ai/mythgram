@@ -165,6 +165,7 @@ export class SessionStream {
               this.update(message.id, (m) => ({
                 done: true,
                 aborted: payload.status === "aborted" || payload.status === "idle",
+                endedAt: ev.ts,
                 ...closeReasoning(m),
               }));
             }
@@ -200,6 +201,23 @@ export class SessionStream {
         };
         this.messages = [...this.messages, message];
         this.byId.set(message.id, message);
+        break;
+      }
+      case "retry": {
+        const superseded: string[] = [];
+        for (let i = this.messages.length - 1; i >= 0; i--) {
+          const message = this.messages[i];
+          if (message.role === "user") break;
+          if (message.role === "assistant") superseded.push(message.id);
+        }
+        for (const id of superseded) {
+          this.update(id, (message) => ({
+            superseded: true,
+            done: true,
+            endedAt: message.endedAt ?? ev.ts,
+            ...closeReasoning(message),
+          }));
+        }
         break;
       }
       case "text_delta":
@@ -238,7 +256,7 @@ export class SessionStream {
         break;
       }
       case "message_end":
-        this.update(payload.messageId, (message) => ({ done: true, ...closeReasoning(message) }));
+        this.update(payload.messageId, (message) => ({ done: true, endedAt: ev.ts, ...closeReasoning(message) }));
         break;
       case "usage":
         this.usage = {
@@ -250,11 +268,12 @@ export class SessionStream {
         break;
       case "error": {
         const last = this.messages[this.messages.length - 1];
-        if (last?.role === "assistant") this.update(last.id, (message) => ({ error: payload.message, ...closeReasoning(message) }));
+        if (last?.role === "assistant")
+          this.update(last.id, (message) => ({ error: payload.message, done: true, endedAt: ev.ts, ...closeReasoning(message) }));
         else
           this.messages = [
             ...this.messages,
-            { id: `err_${ev.seq}`, role: "assistant", text: "", done: true, createdAt: ev.ts, error: payload.message },
+            { id: `err_${ev.seq}`, role: "assistant", text: "", done: true, createdAt: ev.ts, endedAt: ev.ts, error: payload.message },
           ];
         break;
       }

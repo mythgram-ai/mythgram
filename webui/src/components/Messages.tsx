@@ -1,14 +1,18 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { getClass } from "file-icons-js";
 import type { MessageView, ToolCallView } from "../lib/types.ts";
 import { formatTokens } from "../lib/api.ts";
+import { copyText } from "../lib/clipboard.ts";
 import { Markdown } from "./Markdown.tsx";
 import {
   IconArchive,
   IconArchiveOpen,
   IconBraces,
   IconBrain,
+  IconCheck,
   IconChevronDown,
+  IconCopy,
   IconFile,
   IconFilePen,
   IconFilePlus,
@@ -18,11 +22,15 @@ import {
   IconGlob,
   IconImage,
   IconList,
+  IconMore,
   IconPatch,
   IconQr,
+  IconRetry,
   IconScanText,
   IconTerminal,
   IconTextSearch,
+  IconThumbDown,
+  IconThumbUp,
   IconTool,
 } from "./Icons.tsx";
 import { Logo } from "./Logo.tsx";
@@ -314,6 +322,11 @@ function formatDuration(ms: number): string {
   return rest ? `${minutes}m ${rest}s` : `${minutes}m`;
 }
 
+function formatDateTime(ts?: number): string {
+  if (!ts) return "—";
+  return new Date(ts).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
 const Thought = memo(function Thought({ message }: { message: MessageView }) {
   const active = message.reasoningStartedAt != null && message.reasoningEndedAt == null && !message.done;
   const [open, setOpen] = useState(active);
@@ -397,6 +410,225 @@ const AssistantMessage = memo(function AssistantMessage({ message, streaming }: 
   );
 });
 
+const TurnActions = memo(function TurnActions({
+  input,
+  output,
+  createdAt,
+  workingMs,
+  canRetry,
+  onRetry,
+}: {
+  input: string;
+  output: string;
+  createdAt?: number;
+  workingMs: number | null;
+  canRetry: boolean;
+  onRetry: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [liked, setLiked] = useState(false);
+  const [disliked, setDisliked] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0, width: 300 });
+  const [copiedItem, setCopiedItem] = useState<string | null>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const copyTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimer.current) window.clearTimeout(copyTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOnOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target) || moreRef.current?.contains(target)) return;
+      setMenuOpen(false);
+    };
+    const closeOnKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    const closeOnScroll = (event: Event) => {
+      if (menuRef.current?.contains(event.target as Node)) return;
+      setMenuOpen(false);
+    };
+    window.addEventListener("mousedown", closeOnOutside, true);
+    window.addEventListener("keydown", closeOnKey);
+    window.addEventListener("scroll", closeOnScroll, true);
+    window.addEventListener("resize", closeOnScroll);
+    return () => {
+      window.removeEventListener("mousedown", closeOnOutside, true);
+      window.removeEventListener("keydown", closeOnKey);
+      window.removeEventListener("scroll", closeOnScroll, true);
+      window.removeEventListener("resize", closeOnScroll);
+    };
+  }, [menuOpen]);
+
+  const markCopied = (key: string | null) => {
+    if (copyTimer.current) window.clearTimeout(copyTimer.current);
+    setCopied(key === "output");
+    setCopiedItem(key);
+    copyTimer.current = window.setTimeout(() => {
+      setCopied(false);
+      setCopiedItem(null);
+    }, 1500);
+  };
+
+  const copy = async (value: string, key: string) => {
+    if (!value) return;
+    if (await copyText(value)) markCopied(key);
+  };
+
+  const openMenu = () => {
+    if (menuOpen) {
+      setMenuOpen(false);
+      return;
+    }
+    const rect = moreRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.min(300, window.innerWidth - 16);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    const estimatedHeight = 260;
+    const top = rect.top > estimatedHeight + 16 ? rect.top - estimatedHeight - 8 : Math.min(rect.bottom + 8, window.innerHeight - 16);
+    setMenuPosition({ top, left, width });
+    setMenuOpen(true);
+  };
+
+  const turnText = [input ? `You:\n${input}` : "", output ? `Mythgram:\n${output}` : ""].filter(Boolean).join("\n\n");
+  const outputLabel = output ? `${output.length.toLocaleString()} characters` : "—";
+
+  return (
+    <div className="turn-actions">
+      <button
+        type="button"
+        className={`turn-action${copied ? " success" : ""}`}
+        onClick={() => void copy(output, "output")}
+        disabled={!output}
+        title={copied ? "Copied" : "Copy response"}
+        aria-label={copied ? "Copied" : "Copy response"}
+      >
+        {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
+      </button>
+
+      <button
+        type="button"
+        className={`turn-action${liked ? " selected" : ""}`}
+        onClick={() => {
+          setLiked((value) => !value);
+          setDisliked(false);
+        }}
+        aria-pressed={liked}
+        title="Like"
+        aria-label="Like"
+      >
+        <IconThumbUp size={15} />
+      </button>
+
+      <button
+        type="button"
+        className={`turn-action${disliked ? " selected" : ""}`}
+        onClick={() => {
+          setDisliked((value) => !value);
+          setLiked(false);
+        }}
+        aria-pressed={disliked}
+        title="Dislike"
+        aria-label="Dislike"
+      >
+        <IconThumbDown size={15} />
+      </button>
+
+      <button
+        type="button"
+        className="turn-action"
+        onClick={onRetry}
+        disabled={!canRetry}
+        title={canRetry ? "Retry response" : "Only the latest turn can be retried"}
+        aria-label="Retry response"
+      >
+        <IconRetry size={15} />
+      </button>
+
+      <div className="turn-action-more">
+        <button
+          ref={moreRef}
+          type="button"
+          className={`turn-action${menuOpen ? " selected" : ""}`}
+          onClick={openMenu}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          title="More options"
+          aria-label="More options"
+        >
+          <IconMore size={15} />
+        </button>
+      </div>
+
+      {menuOpen &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className="turn-menu"
+            style={{ top: menuPosition.top, left: menuPosition.left, width: menuPosition.width }}
+            role="menu"
+            aria-label="Turn options"
+          >
+            <div className="turn-menu-meta">
+              <span className="turn-menu-eyebrow">This turn</span>
+              <div className="turn-menu-row">
+                <span>Sent</span>
+                <strong>{formatDateTime(createdAt)}</strong>
+              </div>
+              <div className="turn-menu-row">
+                <span>Worked</span>
+                <strong>{workingMs == null ? "—" : formatDuration(workingMs)}</strong>
+              </div>
+              <div className="turn-menu-row">
+                <span>Output</span>
+                <strong>{outputLabel}</strong>
+              </div>
+            </div>
+            <div className="turn-menu-divider" />
+            <button
+              type="button"
+              className="turn-menu-item"
+              role="menuitem"
+              onClick={() => void copy(input, "input")}
+              disabled={!input}
+            >
+              {copiedItem === "input" ? <IconCheck size={13} /> : <IconCopy size={13} />}
+              {copiedItem === "input" ? "Copied" : "Copy input prompt"}
+            </button>
+            <button
+              type="button"
+              className="turn-menu-item"
+              role="menuitem"
+              onClick={() => void copy(output, "output")}
+              disabled={!output}
+            >
+              {copiedItem === "output" ? <IconCheck size={13} /> : <IconCopy size={13} />}
+              {copiedItem === "output" ? "Copied" : "Copy output"}
+            </button>
+            <button
+              type="button"
+              className="turn-menu-item"
+              role="menuitem"
+              onClick={() => void copy(turnText, "turn")}
+              disabled={!turnText}
+            >
+              {copiedItem === "turn" ? <IconCheck size={13} /> : <IconCopy size={13} />}
+              {copiedItem === "turn" ? "Copied" : "Copy turn"}
+            </button>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+});
+
 function Working() {
   return (
     <div className="working" role="status" aria-live="polite">
@@ -408,14 +640,32 @@ function Working() {
 
 function AssistantTurn({
   messages,
+  user,
   active,
   streamingId,
+  canRetry,
+  onRetry,
 }: {
   messages: MessageView[];
+  user?: MessageView;
   active: boolean;
   streamingId: string | null;
+  canRetry?: boolean;
+  onRetry?: () => void;
 }) {
-  const stopped = messages.some((message) => message.done && message.aborted);
+  const visible = messages.filter((message) => !message.superseded);
+  const stopped = visible.some((message) => message.done && message.aborted);
+  const first = visible[0];
+  const last = visible[visible.length - 1];
+  const createdAt = user?.createdAt ?? first?.createdAt;
+  const endedAt = last?.endedAt ?? null;
+  const workingMs = first && endedAt != null ? Math.max(0, endedAt - first.createdAt) : null;
+  const input = user?.text ?? "";
+  const output = visible
+    .map((message) => message.text)
+    .filter(Boolean)
+    .join("\n\n")
+    .trim();
 
   return (
     <div className="assistant-turn">
@@ -424,9 +674,9 @@ function AssistantTurn({
         <span className="assistant-brand-name">Mythgram</span>
       </div>
 
-      {messages.length > 0 && (
+      {visible.length > 0 && (
         <div className="assistant-turn-body">
-          {messages.map((message) => (
+          {visible.map((message) => (
             <AssistantMessage key={message.id} message={message} streaming={message.id === streamingId} />
           ))}
         </div>
@@ -434,6 +684,16 @@ function AssistantTurn({
 
       {active && <Working />}
       {stopped && <div className="assistant-note">Stopped</div>}
+      {!active && visible.length > 0 && (
+        <TurnActions
+          input={input}
+          output={output}
+          createdAt={createdAt}
+          workingMs={workingMs}
+          canRetry={Boolean(canRetry)}
+          onRetry={onRetry ?? (() => {})}
+        />
+      )}
     </div>
   );
 }
@@ -449,9 +709,10 @@ interface ListProps {
   streamingId: string | null;
   busy: boolean;
   loading: boolean;
+  onRetry?: () => void;
 }
 
-export function MessageList({ messages, streamingId, busy, loading }: ListProps) {
+export function MessageList({ messages, streamingId, busy, loading, onRetry }: ListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -505,12 +766,21 @@ export function MessageList({ messages, streamingId, busy, loading }: ListProps)
       <div className="thread" ref={scroller} onScroll={onScroll}>
         <div className="thread-inner">
           {turns.map((turn, index) => {
-            const active = busy && index === turns.length - 1;
+            const isLast = index === turns.length - 1;
+            const active = busy && isLast;
+            const hasVisible = turn.assistants.some((message) => !message.superseded);
             return (
               <div className="turn" key={turn.key}>
                 {turn.user && <UserMessage message={turn.user} />}
-                {(turn.assistants.length > 0 || active) && (
-                  <AssistantTurn messages={turn.assistants} active={active} streamingId={streamingId} />
+                {(hasVisible || active) && (
+                  <AssistantTurn
+                    messages={turn.assistants}
+                    user={turn.user}
+                    active={active}
+                    streamingId={streamingId}
+                    canRetry={Boolean(turn.user) && isLast && !busy}
+                    onRetry={onRetry}
+                  />
                 )}
               </div>
             );

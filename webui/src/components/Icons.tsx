@@ -113,6 +113,25 @@ export const IconCopy = ({ size = 14 }: IconProps) => (
   </svg>
 );
 
+export const IconThumbUp = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M7 10v10H4V10zM7 10l4.2-6.2A2 2 0 0 1 14.8 5v4H19a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 17.8 19H7" />
+  </svg>
+);
+
+export const IconThumbDown = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M17 14V4h3v10zM17 14l-4.2 6.2A2 2 0 0 1 9.2 19v-4H5a2 2 0 0 1-2-2.3l1.2-6A2 2 0 0 1 6.2 5H17" />
+  </svg>
+);
+
+export const IconRetry = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M20 11a8 8 0 1 0-2.3 6.7" />
+    <path d="M20 4v7h-7" />
+  </svg>
+);
+
 export const IconX = ({ size = 14 }: IconProps) => (
   <svg {...base(size)}>
     <path d="M6 6l12 12M18 6L6 18" />

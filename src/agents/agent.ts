@@ -55,7 +55,7 @@ export class Agent {
       while (true) {
         const next = session.takeQueued();
         if (!next) break;
-        session.pushUserMessage(next.text, next.attachments);
+        if (!next.retry) session.pushUserMessage(next.text, next.attachments);
         if (session.title === "New chat") {
           const title = next.text.replace(/\s+/g, " ").trim().slice(0, 70) || "New chat";
           session.setTitle(title);

@@ -28,9 +28,11 @@ export interface MessageView {
   done: boolean;
   aborted?: boolean;
   createdAt: number;
+  endedAt?: number;
   attachments?: Attachment[];
   toolCalls?: ToolCallView[];
   error?: string;
+  superseded?: boolean;
 }
 
 export interface SessionMeta {

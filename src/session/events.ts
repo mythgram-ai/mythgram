@@ -19,6 +19,7 @@ export type AgentEvent =
   | { type: "tool_progress"; toolCallId: string; stream: "stdout" | "stderr"; chunk: string }
   | { type: "tool_result"; toolCallId: string; name: string; output: string; isError: boolean; durationMs: number }
   | { type: "message_end"; messageId: string; finishReason?: string | null }
+  | { type: "retry"; userMessageId: string }
   | {
       type: "usage";
       promptTokens: number;
@@ -54,10 +55,14 @@ export interface MessageView {
   reasoningStartedAt?: number;
   reasoningEndedAt?: number;
   done: boolean;
+  aborted?: boolean;
   createdAt: number;
+  endedAt?: number;
   attachments?: Attachment[];
   toolCalls?: ToolCallView[];
   error?: string;
+  /** Hidden after a retry; kept in the event log so the transcript stays append-only. */
+  superseded?: boolean;
 }
 
 /**
@@ -85,6 +90,10 @@ export function eventsToConversation(events: { seq: number; type: string; data: 
       case "user_message":
         flushAssistant();
         conversation.push({ role: "user", content: payload.text ?? "" });
+        break;
+      case "retry":
+        flushAssistant();
+        while (conversation.length && conversation[conversation.length - 1].role !== "user") conversation.pop();
         break;
       case "message_start":
         flushAssistant();
@@ -129,6 +138,13 @@ export function materialize(events: { seq: number; type: string; data: string; t
 
   const closeReasoning = (msg: MessageView | undefined, ts: number) => {
     if (msg?.reasoningStartedAt != null && msg.reasoningEndedAt == null) msg.reasoningEndedAt = ts;
+  };
+
+  const closeMessage = (msg: MessageView | undefined, ts: number) => {
+    if (!msg) return;
+    closeReasoning(msg, ts);
+    msg.done = true;
+    msg.endedAt ??= ts;
   };
 
   for (const ev of events) {
@@ -207,19 +223,31 @@ export function materialize(events: { seq: number; type: string; data: string; t
       case "message_end": {
         const msg = byId.get(payload.messageId);
         if (msg) {
-          closeReasoning(msg, ev.ts);
-          msg.done = true;
+          closeMessage(msg, ev.ts);
+        }
+        break;
+      }
+      case "retry": {
+        for (let i = messages.length - 1; i >= 0; i--) {
+          const msg = messages[i];
+          if (msg.role === "user") break;
+          closeMessage(msg, ev.ts);
+          msg.superseded = true;
         }
         break;
       }
       case "status": {
-        if (payload.status !== "running") for (const msg of messages) closeReasoning(msg, ev.ts);
+        if (payload.status !== "running") {
+          for (const msg of messages) {
+            if (msg.role === "assistant") closeMessage(msg, ev.ts);
+          }
+        }
         break;
       }
       case "error": {
         const last = messages[messages.length - 1];
         if (last?.role === "assistant") {
-          closeReasoning(last, ev.ts);
+          closeMessage(last, ev.ts);
           last.error = payload.message;
         } else
           messages.push({
@@ -228,6 +256,7 @@ export function materialize(events: { seq: number; type: string; data: string; t
             text: "",
             done: true,
             createdAt: ev.ts,
+            endedAt: ev.ts,
             error: payload.message,
           });
         break;

@@ -73,6 +73,14 @@ sessionsRouter.post("/:id/abort", async (req, res, next) => {
   }
 });
 
+sessionsRouter.post("/:id/retry", async (req, res) => {
+  try {
+    res.json(await manager.retry(req.params.id));
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
 sessionsRouter.patch("/:id", async (req, res, next) => {
   try {
     const { title, workspace, providerId, modelId } = req.body ?? {};

@@ -197,6 +197,49 @@ class SessionManager {
     return true;
   }
 
+  /** Re-run the latest user turn without appending a duplicate user message. */
+  async retry(id: string) {
+    const session = await this.getOrLoad(id);
+    if (!session) throw new Error("Session not found.");
+    if (session.running) throw new Error("Wait for the current response to finish before retrying.");
+
+    await this.flushSession(session, true);
+    const events = await repo.getEvents(id, 0, SNAPSHOT_EVENT_LIMIT);
+    let lastUser: (typeof events)[number] | undefined;
+    for (let i = events.length - 1; i >= 0; i--) {
+      if (events[i].type === "user_message") {
+        lastUser = events[i];
+        break;
+      }
+    }
+    if (!lastUser) throw new Error("There is no user message to retry.");
+
+    let payload: { messageId?: string; text?: string; attachments?: Attachment[] } = {};
+    try {
+      payload = JSON.parse(lastUser.data);
+    } catch {}
+    if (!payload.messageId) throw new Error("Could not read the last user message.");
+
+    const opts = await this.resolveOptions(session);
+    session.conversation = eventsToConversation(events.filter((event) => event.seq < lastUser.seq));
+    session.appendUserContent(payload.text ?? "", payload.attachments ?? []);
+    session.emit({ type: "retry", userMessageId: payload.messageId });
+    session.setStatus("running");
+    session.running = true;
+    session.queueMessage(payload.text ?? "", payload.attachments ?? [], true);
+
+    const agent = new Agent(session, opts);
+    agent
+      .run()
+      .catch((err) => log.error(`agent crashed: ${(err as Error).message}`))
+      .finally(() => {
+        this.snapshotCache.delete(session.id);
+        void this.flushSession(session).catch(() => {});
+        void this.broadcastList().catch(() => {});
+      });
+    return { queued: false };
+  }
+
   async update(
     id: string,
     patch: { title?: string; workspace?: string; providerId?: string | null; modelId?: string | null },

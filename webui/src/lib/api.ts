@@ -35,6 +35,7 @@ export const api = {
       body: JSON.stringify({ text, attachments }),
     }),
   abort: (id: string) => request<{ ok: boolean }>(`/sessions/${id}/abort`, { method: "POST" }),
+  retry: (id: string) => request<{ queued: boolean }>(`/sessions/${id}/retry`, { method: "POST" }),
   setWorkspace: (id: string, workspace: string) =>
     request<{ session: SessionMeta }>(`/sessions/${id}`, { method: "PATCH", body: JSON.stringify({ workspace }) }),
   setSessionModel: (id: string, providerId: string, modelId: string) =>

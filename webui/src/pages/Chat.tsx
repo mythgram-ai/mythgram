@@ -80,6 +80,17 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
     await api.abort(id);
   };
 
+  const retry = async () => {
+    if (!id) return;
+    setError(null);
+    try {
+      await api.retry(id);
+      refreshSessions();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
   const changeWorkspace = async (path: string) => {
     if (!id) return;
     const res = await api.setWorkspace(id, path);
@@ -119,7 +130,13 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
         <ContextMeter used={stream?.usage.prompt ?? 0} total={stream?.contextWindow ?? null} />
       </div>
 
-      <MessageList messages={messages} streamingId={streamingId} busy={Boolean(busy)} loading={stream?.loading ?? true} />
+      <MessageList
+        messages={messages}
+        streamingId={streamingId}
+        busy={Boolean(busy)}
+        loading={stream?.loading ?? true}
+        onRetry={() => void retry()}
+      />
 
       {stream?.error && <div className="error-box" style={{ margin: "0 24px 12px" }}>{stream.error}</div>}
 

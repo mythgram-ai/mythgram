@@ -158,7 +158,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context meter, draft handoff
         ├── pages/Settings.tsx ← settings page: Models / Preferences / About, providers, logos, effort
         ├── components/
-        │   ├── Messages.tsx   ← turn-grouped messages, Mythgram brand, Working indicator, inline tool rows, ContextMeter
+        │   ├── Messages.tsx   ← turn-grouped messages, Mythgram brand, Working indicator, inline tool rows, turn actions, ContextMeter
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
         │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop
         │   ├── ModelPicker.tsx ← current provider's model list with search + switch
@@ -170,6 +170,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   └── Icons.tsx      ← inline SVG icon set (no icon package)
         ├── lib/
         │   ├── api.ts         ← typed fetch wrapper for every endpoint
+        │   ├── clipboard.ts   ← copy helper with a `document.execCommand` fallback
         │   ├── stream.ts      ← SessionStream: snapshot + SSE, rAF batching, dedupe by seq
         │   ├── ws.ts          ← global WebSocket subscription with reconnect
         │   ├── markdown.ts    ← marked + GFM + DOMPurify + highlight.js renderer
@@ -392,6 +393,7 @@ Models, metadata, settings UI and streaming all derive from the definition.
 | `GET` | `/api/sessions/:id/events?after=` | **SSE** replay + live; `Last-Event-ID` honoured; `event: reset` on gap |
 | `POST` | `/api/sessions/:id/messages` | `{text, attachments?}` → starts or queues a turn |
 | `POST` | `/api/sessions/:id/abort` | abort only this session |
+| `POST` | `/api/sessions/:id/retry` | re-run the latest user turn; hides the superseded assistant rows |
 | `PATCH` | `/api/sessions/:id` | `{title?, workspace?, providerId?, modelId?}` |
 | `DELETE` | `/api/sessions/:id` | delete session + events |
 
@@ -463,6 +465,10 @@ Single source of truth for one session's view.
   the leading glyph with a chevron and reveals a quiet left-rail detail with arguments/output. Running rows
   use the same text shine as `Thought`; completed rows are static. File glyphs come from
   `file-icons-js`; never render absolute paths in the collapsed row.
+* Finished turns end with a quiet action row: copy (green check on success), like, dislike, retry
+  (latest turn only), and a `…` menu with sent date/time, working time, output size, and copy
+  input/output/turn. Retry posts `/api/sessions/:id/retry`; the `retry` event marks old assistant
+  rows `superseded` so the transcript keeps the append-only event log but renders only the new answer.
 * Reasoning is an inline disclosure (`Thought`), not `<details>` or a card: brain icon when closed,
   chevron when open, live duration (`Thought for 3s` → `Thought for 1m 3s`), auto-open on the first
   reasoning delta, auto-close when reasoning ends, and an animated text shine only while reasoning is
@@ -527,6 +533,7 @@ live inside `.app`, so they scale and remain centered with the rest of the UI.
 | `tool_progress` | `toolCallId`, `stream: "stdout"\|"stderr"`, `chunk` |
 | `tool_result` | `toolCallId`, `name`, `output`, `isError`, `durationMs` |
 | `message_end` | `messageId`, `finishReason?` |
+| `retry` | `userMessageId` — assistant rows after that user message become `superseded` |
 | `usage` | `promptTokens`, `completionTokens`, `totalTokens`, `cachedTokens?`, `contextWindow?` |
 | `error` | `message` |
 | `title` | `title` |

@@ -11,6 +11,7 @@ const log = createLogger("session");
 export interface QueuedMessage {
   text: string;
   attachments: Attachment[];
+  retry?: boolean;
 }
 
 const COALESCE_MS = 16;
@@ -162,20 +163,29 @@ export class AgentSession {
     this.emit({ type: "title", title });
   }
 
-  pushUserMessage(text: string, attachments: Attachment[] = []): string {
-    const messageId = newId("msg");
+  private userContent(text: string, attachments: Attachment[]): string {
     const note = attachments.length
       ? `\n\n[Attached files for this request — read them with file_read before answering]\n${attachments
           .map((a) => `- ${a.path}${a.isDirectory ? "/ (directory)" : ""} (${a.name})`)
           .join("\n")}`
       : "";
+    return text + note;
+  }
+
+  pushUserMessage(text: string, attachments: Attachment[] = []): string {
+    const messageId = newId("msg");
     this.emit({ type: "user_message", messageId, text, attachments });
-    this.conversation.push({ role: "user", content: text + note });
+    this.conversation.push({ role: "user", content: this.userContent(text, attachments) });
     return messageId;
   }
 
-  queueMessage(text: string, attachments: Attachment[] = []) {
-    this.queue.push({ text, attachments });
+  /** Seed the model context without emitting another user bubble (used by retry). */
+  appendUserContent(text: string, attachments: Attachment[] = []) {
+    this.conversation.push({ role: "user", content: this.userContent(text, attachments) });
+  }
+
+  queueMessage(text: string, attachments: Attachment[] = [], retry = false) {
+    this.queue.push({ text, attachments, retry });
   }
 
   takeQueued(): QueuedMessage | undefined {
