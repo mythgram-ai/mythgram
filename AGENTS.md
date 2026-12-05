@@ -465,8 +465,8 @@ Single source of truth for one session's view.
   the leading glyph with a chevron and reveals a quiet left-rail detail with arguments/output. Running rows
   use the same text shine as `Thought`; completed rows are static. File glyphs come from
   `file-icons-js`; never render absolute paths in the collapsed row.
-* Finished turns end with a quiet action row: copy (green check on success), like, dislike, retry
-  (latest turn only), and a `…` menu with sent date/time, working time, output size, and copy
+* Finished turns end with a quiet action row: copy (green check on success), like, dislike (both animate
+  and mark the chosen reaction with a check), retry (latest turn only), and a `…` menu with sent date/time, working time, output size, and copy
   input/output/turn. Retry posts `/api/sessions/:id/retry`; the `retry` event marks old assistant
   rows `superseded` so the transcript keeps the append-only event log but renders only the new answer.
 * Reasoning is an inline disclosure (`Thought`), not `<details>` or a card: brain icon when closed,

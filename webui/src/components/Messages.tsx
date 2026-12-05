@@ -428,6 +428,8 @@ const TurnActions = memo(function TurnActions({
   const [copied, setCopied] = useState(false);
   const [liked, setLiked] = useState(false);
   const [disliked, setDisliked] = useState(false);
+  const [likeBump, setLikeBump] = useState(0);
+  const [dislikeBump, setDislikeBump] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0, width: 300 });
   const [copiedItem, setCopiedItem] = useState<string | null>(null);
@@ -515,30 +517,46 @@ const TurnActions = memo(function TurnActions({
 
       <button
         type="button"
-        className={`turn-action${liked ? " selected" : ""}`}
+        className={`turn-action turn-reaction${liked ? " active" : ""}`}
         onClick={() => {
           setLiked((value) => !value);
           setDisliked(false);
+          setLikeBump((value) => value + 1);
         }}
         aria-pressed={liked}
-        title="Like"
-        aria-label="Like"
+        title={liked ? "Liked" : "Like"}
+        aria-label={liked ? "Liked" : "Like"}
       >
-        <IconThumbUp size={15} />
+        <span key={`like-${likeBump}`} className={`reaction-icon${likeBump ? " reaction-pop" : ""}`}>
+          <IconThumbUp size={15} />
+          {liked && (
+            <span className="reaction-tick" aria-hidden="true">
+              <IconCheck size={8} />
+            </span>
+          )}
+        </span>
       </button>
 
       <button
         type="button"
-        className={`turn-action${disliked ? " selected" : ""}`}
+        className={`turn-action turn-reaction${disliked ? " active" : ""}`}
         onClick={() => {
           setDisliked((value) => !value);
           setLiked(false);
+          setDislikeBump((value) => value + 1);
         }}
         aria-pressed={disliked}
-        title="Dislike"
-        aria-label="Dislike"
+        title={disliked ? "Disliked" : "Dislike"}
+        aria-label={disliked ? "Disliked" : "Dislike"}
       >
-        <IconThumbDown size={15} />
+        <span key={`dislike-${dislikeBump}`} className={`reaction-icon${dislikeBump ? " reaction-drop" : ""}`}>
+          <IconThumbDown size={15} />
+          {disliked && (
+            <span className="reaction-tick" aria-hidden="true">
+              <IconCheck size={8} />
+            </span>
+          )}
+        </span>
       </button>
 
       <button

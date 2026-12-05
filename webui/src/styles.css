@@ -1394,6 +1394,134 @@ button.chip:hover {
   color: var(--fg);
 }
 
+.turn-action.turn-reaction {
+  overflow: visible;
+}
+
+.turn-action.turn-reaction.active {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.reaction-icon {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+}
+
+.reaction-icon > svg {
+  display: block;
+}
+
+.turn-action.active .reaction-icon > svg {
+  fill: currentColor;
+}
+
+.reaction-icon::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.reaction-pop {
+  animation: reaction-pop 0.46s cubic-bezier(0.18, 0.9, 0.28, 1.3);
+}
+
+.reaction-pop::after {
+  animation: reaction-ring 0.46s ease-out;
+}
+
+.reaction-drop {
+  animation: reaction-drop 0.46s cubic-bezier(0.18, 0.9, 0.28, 1.3);
+}
+
+.reaction-drop::after {
+  animation: reaction-ring 0.46s ease-out;
+}
+
+.reaction-tick {
+  position: absolute;
+  right: -6px;
+  bottom: -5px;
+  width: 12px;
+  height: 12px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--ok);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  animation: reaction-tick-in 0.18s ease-out;
+}
+
+@keyframes reaction-pop {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  38% {
+    transform: scale(1.45) rotate(-12deg);
+  }
+  68% {
+    transform: scale(0.9) rotate(4deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes reaction-drop {
+  0% {
+    transform: scale(1) rotate(0deg) translateY(0);
+  }
+  38% {
+    transform: scale(1.45) rotate(12deg) translateY(2px);
+  }
+  68% {
+    transform: scale(0.9) rotate(-4deg) translateY(0);
+  }
+  100% {
+    transform: scale(1) rotate(0deg) translateY(0);
+  }
+}
+
+@keyframes reaction-ring {
+  0% {
+    opacity: 0.5;
+    transform: scale(0.7);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@keyframes reaction-tick-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reaction-pop,
+  .reaction-drop,
+  .reaction-pop::after,
+  .reaction-drop::after,
+  .reaction-tick {
+    animation: none;
+  }
+}
+
 .turn-action-more {
   position: relative;
   display: inline-flex;
