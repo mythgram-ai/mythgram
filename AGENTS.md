@@ -458,9 +458,9 @@ Single source of truth for one session's view.
   white flash, and metallic text shine. No per-tool branding, spinner, dots, or streaming caret.
 * Reasoning is an inline disclosure (`Thought`), not `<details>` or a card: brain icon when closed,
   chevron when open, live duration (`Thought for 3s` → `Thought for 1m 3s`), auto-open on the first
-  reasoning delta, auto-close when reasoning ends, and an animated text shine that speeds up while
-  active. `aria-expanded`/`aria-controls` are required; keep the trigger keyboard-operable and keep a
-  reduced-motion fallback.
+  reasoning delta, auto-close when reasoning ends, and an animated text shine only while reasoning is
+  active. Completed turns render static text. `aria-expanded`/`aria-controls` are required; keep the
+  trigger keyboard-operable and keep a reduced-motion fallback.
 * `Markdown.tsx` + `lib/markdown.ts` — GitHub-flavoured: headings, tables, task lists, strikethrough,
   autolinks, nested lists, blockquotes, fenced code with highlight.js, footnotes; HTML sanitised by
   DOMPurify. Output is split into memoized blocks so per-token cost stays flat. Partial/unclosed fences

@@ -1486,6 +1486,9 @@ button.chip:hover {
 .thought-copy {
   display: inline-block;
   white-space: nowrap;
+}
+
+.thought.active .thought-copy {
   background: linear-gradient(
     100deg,
     #8c8c8c 0%,
@@ -1501,15 +1504,11 @@ button.chip:hover {
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
-  animation: thought-text-shine 2.8s linear infinite;
+  animation: thought-text-shine 1.15s linear infinite;
 }
 
-.thought.active .thought-copy {
-  animation-duration: 1.15s;
-}
-
-.thought-copy .thought-label,
-.thought-copy .thought-time {
+.thought.active .thought-copy .thought-label,
+.thought.active .thought-copy .thought-time {
   color: inherit;
   -webkit-text-fill-color: inherit;
 }
@@ -1517,9 +1516,11 @@ button.chip:hover {
 .thought-label {
   font-weight: 500;
   letter-spacing: 0;
+  color: var(--fg);
 }
 
 .thought-time {
+  color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1561,15 +1562,19 @@ button.chip:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .thought-copy {
+  .thought.active .thought-copy {
     animation: none;
     background: none;
     -webkit-text-fill-color: currentColor;
     color: var(--fg);
   }
-  .thought-copy .thought-time {
-    -webkit-text-fill-color: var(--faint);
+  .thought.active .thought-copy .thought-label {
+    color: var(--fg);
+    -webkit-text-fill-color: currentColor;
+  }
+  .thought.active .thought-copy .thought-time {
     color: var(--faint);
+    -webkit-text-fill-color: var(--faint);
   }
   .thought-body {
     transition: none;
