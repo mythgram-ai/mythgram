@@ -266,47 +266,32 @@ a:hover {
 }
 
 .sidebar-section {
+  position: relative;
   width: fit-content;
   padding: 10px 4px 4px;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.01em;
-  background:
-    linear-gradient(
-        100deg,
-        transparent 43%,
-        rgba(255, 255, 255, 0.95) 50%,
-        transparent 57%
-      )
-      0 0 / 250% 100% no-repeat,
-    linear-gradient(
-      180deg,
-      #d8d8d8 0%,
-      #b0b0b0 38%,
-      #6f6f6f 52%,
-      #c8c8c8 68%,
-      #8f8f8f 100%
-    );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: sidebar-shine 4.8s ease-in-out infinite;
+  color: var(--muted);
+}
+
+.sidebar-section-shine {
+  position: absolute;
+  inset: 0;
+  padding: inherit;
+  color: #fff;
+  clip-path: polygon(-32% 0, -12% 0, -6% 100%, -26% 100%);
+  animation: sidebar-shine 1.4s linear infinite;
+  z-index: 1;
+  pointer-events: none;
 }
 
 @keyframes sidebar-shine {
   0% {
-    background-position: -60% 0, 0 0;
+    clip-path: polygon(-32% 0, -12% 0, -6% 100%, -26% 100%);
   }
-  55%,
   100% {
-    background-position: 160% 0, 0 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sidebar-section {
-    animation: none;
-    background-position: 0 0, 0 0;
+    clip-path: polygon(132% 0, 112% 0, 106% 100%, 126% 100%);
   }
 }
 

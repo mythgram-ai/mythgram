@@ -157,7 +157,12 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
           <span className="kbd">⌘K</span>
         </button>
 
-        <div className="sidebar-section">Tasks</div>
+        <div className="sidebar-section">
+          <span>Tasks</span>
+          <span className="sidebar-section-shine" aria-hidden="true">
+            Tasks
+          </span>
+        </div>
         <div className="session-list">
           {sessions.length === 0 && <div className="empty">No chats yet</div>}
           {orderedSessions.map((session) => {
