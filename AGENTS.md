@@ -148,6 +148,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 └── webui/
     ├── vite.config.ts         ← port 2000, `/api` proxy (ws: true), host:true
     ├── index.html
+    ├── public/favicon.svg     ← app icon (logo on a black tile)
     └── src/
         ├── main.tsx           ← StrictMode + router
         ├── App.tsx            ← layout, icon rail, global settings modal, WS subscription, /chat/* parsing
@@ -162,6 +163,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── ChatMenu.tsx   ← per-chat details popover: status/workspace/model/times/tokens, rename, pin, delete
         │   ├── SettingsModal.tsx ← settings shell, Models panel, providers, add-provider, effort
         │   ├── WorkspacePicker.tsx ← folder browser with absolute paths, "use as default"
+        │   ├── Logo.tsx       ← inline masked app mark used by the rail and sidebar
         │   └── Icons.tsx      ← inline SVG icon set (no icon package)
         ├── lib/
         │   ├── api.ts         ← typed fetch wrapper for every endpoint

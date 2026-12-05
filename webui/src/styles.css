@@ -169,16 +169,15 @@ a:hover {
 }
 
 .brand-mark {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: var(--fg);
-  color: #000;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  color: var(--fg);
+}
+
+.brand-mark svg {
+  display: block;
 }
 
 .rail-btn {
@@ -264,7 +263,6 @@ a:hover {
 .sidebar-brand .brand-mark {
   width: 24px;
   height: 24px;
-  font-size: 11px;
 }
 
 .sidebar-section {
@@ -272,7 +270,36 @@ a:hover {
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--faint);
+  background: linear-gradient(
+    100deg,
+    var(--faint) 15%,
+    var(--fg) 42%,
+    #fff 50%,
+    var(--fg) 58%,
+    var(--faint) 85%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: sidebar-shine 7s ease-in-out infinite;
+}
+
+@keyframes sidebar-shine {
+  0%,
+  100% {
+    background-position: 190% 0;
+  }
+  50% {
+    background-position: 10% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-section {
+    animation: none;
+    background-position: 50% 0;
+  }
 }
 
 .sidebar-footer {
@@ -378,7 +405,9 @@ a:hover {
 
 .pin-mark {
   flex: none;
-  color: var(--faint);
+  color: var(--fg);
+  opacity: 0.9;
+  stroke-width: 2;
 }
 
 .session-title {

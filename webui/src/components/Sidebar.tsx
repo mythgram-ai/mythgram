@@ -4,6 +4,7 @@ import type { SessionSummary, SettingsResponse } from "../lib/types.ts";
 import { api } from "../lib/api.ts";
 import { ChatMenu } from "./ChatMenu.tsx";
 import { IconHome, IconMore, IconPin, IconPlus, IconSettings, IconSidebar, IconX } from "./Icons.tsx";
+import { Logo } from "./Logo.tsx";
 
 interface Props {
   sessions: SessionSummary[];
@@ -116,7 +117,7 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
     <aside className={`rail${open ? " open" : ""}`} onClick={onRailClick}>
       <div className="rail-collapsed">
         <div className="rail-brand" title="Mythgram">
-          <span className="brand-mark">M</span>
+          <Logo size={28} />
         </div>
 
         <button
@@ -141,7 +142,7 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
       <div className="rail-expanded">
         <div className="sidebar-head">
           <div className="sidebar-brand">
-            <span className="brand-mark">M</span>
+            <span className="brand-mark"><Logo size={24} /></span>
             <span>mythgram</span>
           </div>
           <button className="icon-btn" onClick={() => setOpen(false)} title="Close sidebar">
@@ -156,7 +157,7 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
           <span className="kbd">⌘K</span>
         </button>
 
-        <div className="sidebar-section">Chats</div>
+        <div className="sidebar-section">Tasks</div>
         <div className="session-list">
           {sessions.length === 0 && <div className="empty">No chats yet</div>}
           {orderedSessions.map((session) => {
@@ -176,7 +177,7 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
                 tabIndex={0}
                 title={session.title}
               >
-                {isPinned && <IconPin size={12} className="pin-mark" />}
+                {isPinned && <IconPin size={16} className="pin-mark" />}
                 <span className="session-title">{session.title || "New chat"}</span>
                 <span className="session-time">{timeAgo(session.updatedAt)}</span>
                 <button
