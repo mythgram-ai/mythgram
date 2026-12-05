@@ -123,8 +123,10 @@ const Thought = memo(function Thought({ message }: { message: MessageView }) {
         <span className="thought-icon" aria-hidden="true">
           {open ? <IconChevronDown size={14} /> : <IconBrain size={14} />}
         </span>
-        <span className="thought-label">{label}</span>
-        {duration && <span className="thought-time">for {duration}</span>}
+        <span className="thought-copy">
+          <span className="thought-label">{label}</span>
+          {duration && <span className="thought-time">{" "}for {duration}</span>}
+        </span>
       </button>
       <div className="thought-body" id={bodyId} aria-hidden={!open}>
         <div className="thought-body-inner">
