@@ -1,36 +1,583 @@
 # AGENTS.md — repository memory
 
-## What this is
-Mythgram: autonomous local AI agent (ReAct, native tool calling) with an Express/SSE backend and a
-React+Vite web UI. Backend `:1000`, web UI `:2000`, Vite proxies `/api` (including SSE and WS).
-Data lives in `.mythgram/` (SQLite + uploads), created next to the launch directory.
+Persistent context for any AI agent working in this repo. Read this before touching code.
+It documents what exists, why it exists, and the rules that must not be broken.
 
-## Commands
-- `npm run dev` — backend with tsx watch (tsx runs TS directly; there is no build step for the server)
-- `npm test` — tool test suite (`tsx --test "src/tools/**/*.test.ts"`), 35 tests, real filesystem
-- `npm run typecheck` — `tsc --noEmit` for backend + `webui` (TypeScript 7)
-- `npm run lint` — oxlint (warnings about async Express handlers are expected; Express 5 handles them)
-- `cd webui && npm run build` — production UI build into `webui/dist` (served by the backend)
-- `./start.sh` / `./stop.sh` — both services; stop is portable (lsof → ss → netstat → /proc scan → pkill)
+---
 
-## Architecture notes
-- `src/session/`: every SSE event gets a per-session monotonic `seq`; `events.ts` materializes messages
-  from persisted rows + RAM tail. Clients dedupe by `seq` and resume with `?after=`/`Last-Event-ID`.
-  If an exact tail can't be reconstructed the stream emits `event: reset` and the client re-snapshots.
-- `src/db/`: `node:sqlite` only (never better-sqlite3). Deltas are coalesced per stream and flushed
-  from a RAM buffer every 2 s by a `worker_threads` writer. `events` is `WITHOUT ROWID`.
-- `src/providers/`: one file per built-in provider + `registry.ts`; `client.ts` streams OpenAI-compatible
-  SSE and tolerates `content` arrays, `reasoning`/`reasoning_content`/`thinking`, and non-SSE replies.
-- `src/agents/agent.ts`: ReAct loop, no iteration cap; tools come from `src/tools/index.ts` (Zod →
-  JSON Schema via `z.toJSONSchema`).
-- `webui/src/lib/stream.ts`: `SessionStream` owns snapshot + live events, applies at most once per
-  `requestAnimationFrame`. Update messages **by id** (`update(id, patch)`) — never by object identity,
-  because patched messages are new objects.
-- `webui/src/lib/markdown.ts`: `marked` + GFM + highlight.js + DOMPurify, split into memoized blocks so
-  streaming cost stays flat.
+## 1. TL;DR
 
-## Gotchas
-- The chat route is `/chat/session=<id>`; parse it manually (`/chat/*` + `location.pathname`), React
-  Router's `:param` matching does not handle the `session=` prefix.
-- `.modal-content > *` needs `flex: none`, otherwise provider cards collapse to thin lines.
-- Anything unauthenticated can't fetch models from most providers — save a key first.
+Mythgram is an **autonomous, local, general-purpose coding agent**. It is not a chatbot:
+the agent runs a ReAct loop on the user's own machine, calls real OS-level tools with absolute
+paths, and streams every token, tool event and status change to a web UI in real time.
+
+Two processes:
+
+| Process | Port | Tech | Entry |
+| --- | --- | --- | --- |
+| Backend | `1000` (`PORT`) | Node + TypeScript (tsx, no build step) + Express 5 | `src/server/index.ts` |
+| Web UI | `2000` (`WEB_PORT`) | React 19 + Vite 7 (proxies `/api` → `:1000`) | `webui/src/main.tsx` |
+
+Data: `.mythgram/` next to the launch directory (SQLite + uploads + cache + logs).
+
+### Non-negotiable rules
+
+1. **Native tool calling only.** Tools are Zod schemas converted with `z.toJSONSchema` and sent in the
+   request's `tools` array. Execution happens from `tool_calls` in the response. No XML, no Markdown,
+   no JSON-in-text protocol, **not even as a fallback**.
+2. **SQLite via `node:sqlite` only.** Never `better-sqlite3`. Never bundle another DB engine.
+3. **OpenAI-compatible providers only** (built-in, custom, Ollama, LM Studio).
+4. **No iteration cap on the ReAct loop.** Do not add one "for safety".
+5. **Local execution, no sandbox.** Tools act on the user's real filesystem and shell.
+6. **Absolute paths.** Every filesystem tool requires an absolute path (`requireAbsolute`).
+7. **A browser refresh must never interrupt, duplicate or lose a running session.** The backend owns the
+   run; the UI is only a viewer that replays and re-attaches.
+8. **No context-window management yet.** Only *display* usage. Do not add truncation/summarisation.
+9. **UI**: black, Vercel-like, premium. **No gradients.** No emoji-heavy or "AI slop" markup.
+10. **Streaming**: real provider deltas pushed immediately (`stream: true`, SSE). Never simulate typing,
+    never poll, never wait for a complete response before rendering.
+11. **Ports are fixed**: backend `1000`, UI `2000`. The Vite proxy exists so cloud/preview hosts work
+    where `localhost` is not reachable from the browser.
+12. Works on macOS, Linux and Windows — no POSIX-only assumptions in JS, no native builds.
+
+---
+
+## 2. Commands
+
+```bash
+npm install                     # backend deps (Node >= 22.5 required for node:sqlite)
+cd webui && npm install         # UI deps
+
+npm run dev                     # backend, tsx watch (does not start the UI)
+npm start                       # backend, no watch
+cd webui && npm run dev         # UI dev server on :2000 with /api proxy
+
+npm test                        # tool suite: tsx --test "src/tools/**/*.test.ts"  (35 tests)
+npm run typecheck               # tsc --noEmit for backend AND webui
+npm run lint                    # oxlint src webui/src
+npm run build                   # typecheck + vite build into webui/dist (backend serves it)
+
+./start.sh                      # install-if-needed, start backend + UI detached, logs in .run/
+./stop.sh                       # free ports 1000/2000 (lsof → ss → netstat → /proc → pkill)
+```
+
+`start.sh` writes `.run/backend.pid`, `.run/webui.pid`, `.run/backend.log`, `.run/webui.log`.
+Both processes are detached (`setsid`/`nohup`), so closing the terminal or the browser does not stop them.
+
+Tests use the **real filesystem** in a temp dir; there are no mocks. Do not introduce mocks for tools —
+if a test needs a binary that may be missing (e.g. `zip`), assert on the graceful failure path instead.
+
+---
+
+## 3. Runtime topology
+
+```
+browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express :1000 ──► agent ──► provider (HTTPS)
+                              │                        │
+                              └── static UI (prod)      ├── .mythgram/db/mythgram.sqlite (node:sqlite + writer thread)
+                                                       ├── .mythgram/uploads/<sessionId>/…
+                                                       └── user's filesystem + shell (absolute paths)
+```
+
+* In dev the UI is served by Vite; in prod (`npm run build`) the backend serves `webui/dist` with an
+  SPA fallback for any non-`/api` GET.
+* SSE and WebSocket both go through the Vite proxy (`ws: true`). Do not introduce a second origin.
+
+### Environment variables
+
+| Name | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `1000` | backend HTTP port |
+| `WEB_PORT` | `2000` | Vite port (read by `webui/vite.config.ts`) |
+| `API_TARGET` | `http://127.0.0.1:1000` | Vite proxy target |
+| `MYTHGRAM_ROOT` | `process.cwd()` | root containing `.mythgram/` and the default workspace |
+| `MYTHGRAM_LOG_LEVEL` | `info` | `debug` \| `info` \| `warn` \| `error` |
+| `MYTHGRAM_DB_FILE` | — | internal: set by `src/db/index.ts` for the writer thread only |
+| `BACKEND_PORT` / `WEB_PORT` | — | read by `start.sh` / `stop.sh` |
+
+---
+
+## 4. Repository map
+
+```
+.
+├── AGENTS.md                  ← this file
+├── README.md                  ← user-facing docs (features, setup, screenshots)
+├── data.md                    ← source of truth for the 15 tool JSON schemas
+├── package.json               ← backend deps + scripts (type: module)
+├── tsconfig.json              ← backend TS config (NodeNext, strict, erasableSyntaxOnly)
+├── .oxlintrc.json             ← lint rules
+├── start.sh / stop.sh         ← portable lifecycle scripts
+├── src/
+│   ├── agents/
+│   │   ├── agent.ts           ← ReAct loop, tool execution, stream degradation, images
+│   │   └── prompt/system-prompt.md   ← the agent's system prompt (loaded per turn)
+│   ├── datadir/index.ts       ← `.mythgram/` bootstrap, paths, default workspace
+│   ├── db/
+│   │   ├── index.ts           ← opens/spawns the writer, exposes query/exec helpers
+│   │   ├── sqlite.ts          ← `node:sqlite` open + PRAGMAs + driver fallback
+│   │   ├── schema.ts          ← SCHEMA_SQL (all tables/indexes)
+│   │   └── repo.ts            ← typed data access: sessions, events, providers, models, settings, uploads
+│   ├── providers/
+│   │   ├── types.ts           ← ProviderDef, ProviderConfig, ChatMessage, ToolSpec, StreamChunk, ProviderError
+│   │   ├── registry.ts        ← assembles built-ins + custom rows
+│   │   ├── service.ts         ← resolveProvider (merges stored keys/headers), getModels cache
+│   │   ├── client.ts          ← streaming OpenAI-compatible client (SSE + non-SSE fallback)
+│   │   ├── metadata.ts        ← models.dev catalog merge, k/m parsing, vision/tools inference
+│   │   └── <provider>.ts      ← 37 built-in provider definitions (one file each)
+│   ├── session/
+│   │   ├── events.ts          ← AgentEvent union, StoredEvent, `materialize()` → message list
+│   │   ├── session.ts         ← AgentSession: seq, RAM buffer, delta coalescing, queue, abort, snapshot
+│   │   ├── manager.ts         ← lifecycle: create/start/abort/delete, snapshot, flush, crash recovery
+│   │   └── bus.ts             ← global EventEmitter feeding the sidebar WS
+│   ├── tools/
+│   │   ├── index.ts           ← ALL_TOOLS + toolSpecs() (Zod → JSON Schema)
+│   │   ├── types.ts           ← defineTool/ok/fail, ToolContext, ToolResult
+│   │   ├── shared.ts          ← text-extension allow-list + shared walk/read helpers
+│   │   └── <name>/{tool.ts,tool.test.ts}   ← 15 tools
+│   ├── server/
+│   │   ├── index.ts           ← Express bootstrap, middleware, static UI, WS, graceful shutdown
+│   │   ├── sse.ts             ← per-session SSE with replay (?after= / Last-Event-ID) + `reset`
+│   │   ├── fsutil.ts          ← directory listing / path validation helpers
+│   │   └── routes/{sessions,providers,models,settings,fs,uploads}.ts
+│   ├── util/
+│   │   ├── ids.ts             ← newId() (crypto, no modulo bias), 30-char session ids
+│   │   ├── async.ts           ← sleep, Mutex, mapLimit, withTimeout
+│   │   ├── fs.ts              ← requireAbsolute, ensureDir, humanBytes
+│   │   └── logger.ts          ← leveled logger
+│   └── worker/writer.ts       ← worker_threads SQLite writer (batched transactions)
+└── webui/
+    ├── vite.config.ts         ← port 2000, `/api` proxy (ws: true), host:true
+    ├── index.html
+    └── src/
+        ├── main.tsx           ← StrictMode + router
+        ├── App.tsx            ← layout, sidebar, global settings modal, WS subscription, /chat/* parsing
+        ├── pages/Home.tsx     ← prompt box, workspace/model chips, suggestions → /chat/session=<id>
+        ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context meter, draft handoff
+        ├── components/
+        │   ├── Messages.tsx   ← message list, tool cards, streaming caret, ContextMeter
+        │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
+        │   ├── PromptBox.tsx  ← composer: textarea, attachments, workspace picker, send/stop
+        │   ├── Sidebar.tsx    ← nav rail + chat history
+        │   ├── SettingsModal.tsx ← settings shell, Models panel, providers, add-provider, effort
+        │   ├── WorkspacePicker.tsx ← folder browser with absolute paths, "use as default"
+        │   └── Icons.tsx      ← inline SVG icon set (no icon package)
+        ├── lib/
+        │   ├── api.ts         ← typed fetch wrapper for every endpoint
+        │   ├── stream.ts      ← SessionStream: snapshot + SSE, rAF batching, dedupe by seq
+        │   ├── ws.ts          ← global WebSocket subscription with reconnect
+        │   ├── markdown.ts    ← marked + GFM + DOMPurify + highlight.js renderer
+        │   └── types.ts       ← shared view types (MessageView, ToolCallView, SessionMeta, …)
+        └── styles.css         ← single stylesheet, CSS variables, no gradients
+```
+
+`webui/dist/`, `node_modules/`, `.mythgram/`, `.run/`, `workspace/`, `*.traineddata` are gitignored.
+
+---
+
+## 5. Request flow (happy path)
+
+1. `POST /api/sessions` → `manager.create()` writes a `sessions` row and publishes `session_created`.
+2. UI navigates to `/chat/session=<id>` and `POST /api/sessions/<id>/messages {text, attachments}`.
+3. `manager.start()`: if the session is already running the message is **queued**; otherwise it sets
+   `running = true`, queues the message and launches `new Agent(session, opts).run()` **without awaiting** —
+   the HTTP call returns immediately.
+4. `Agent.run()`: `takeQueued()` → `pushUserMessage()` (emits `user_message`) → `react()`.
+5. `react()` builds `[system, ...conversation]`, computes `toolSpecs({vision})`, and streams via
+   `streamChat()`. Deltas go to `session.delta()` / `session.emit()`, which append to the per-session RAM
+   buffer and broadcast to SSE subscribers immediately (no DB on the hot path).
+6. Tool calls are accumulated, emitted as `tool_call`, executed (read-only tools concurrently), then
+   `tool_result` is emitted and appended to the conversation as a `tool` message.
+7. The loop repeats until the model answers with no tool calls; then `setStatus("idle")`.
+8. A 2 s timer (plus finish/abort/shutdown) flushes the RAM buffer to SQLite in one transaction via the
+   writer thread; `persisted_seq` advances.
+9. UI: `SessionStream` gets the snapshot (`lastSeq`) plus live events, applies them once per
+   `requestAnimationFrame`, dedupes by `seq`, and reconnects with `?after=<lastSeq>` / `Last-Event-ID`.
+
+---
+
+## 6. Backend in depth
+
+### 6.1 Entry & server (`src/server/index.ts`)
+
+* CORS middleware (allows `last-event-id`), JSON body limit `128mb` (uploads are multipart).
+* `GET /api/health` → `{ok, app, sqlite, driver, datadir, uptime}` — the SQLite version is logged at boot.
+* Routers mounted under `/api/{sessions,providers,settings,fs,uploads,models}`.
+* Serves `webui/dist` when present, with an SPA fallback for non-`/api` GETs.
+* `WebSocketServer` on `/api/ws`: sends the full `sessions` list on connect, then relays `globalBus` events.
+* Error middleware returns `{error}` with 500 (logs if headers were already sent).
+* On boot: seeds `default_workspace` / `reasoning_effort`, marks sessions left `running` by a crash as
+  `interrupted`, then flushes.
+
+### 6.2 Datadir (`src/datadir/index.ts`)
+
+```
+<cwd>/.mythgram/
+├── db/mythgram.sqlite (+ -wal, -shm)
+├── uploads/<sessionId>/<files>
+├── cache/          (model metadata, tesseract data)
+└── logs/
+```
+
+Created on boot with `mkdirSync(recursive)`. `MYTHGRAM_ROOT` overrides `<cwd>` (used by `start.sh` when
+launched from elsewhere). The default agent workspace is the same root.
+
+### 6.3 Database (`src/db/`)
+
+Driver: `node:sqlite` (`DatabaseSync`) with a runtime fallback to the `sqlite3` package if that API is
+unavailable. **Never** `better-sqlite3`.
+
+PRAGMAs applied to every connection (`src/db/sqlite.ts`):
+
+```sql
+journal_mode=WAL
+synchronous=NORMAL
+temp_store=MEMORY
+cache_size=-131072      -- 128 MB
+mmap_size=536870912     -- 512 MB
+busy_timeout=10000
+wal_autocheckpoint=4000
+foreign_keys=ON
+```
+
+Tables (`src/db/schema.ts`, all `WITHOUT ROWID`):
+
+| Table | PK | Notes |
+| --- | --- | --- |
+| `sessions` | `id` | title, workspace, status, provider_id, model_id, timestamps, `last_seq`, `persisted_seq`, token counters, `context_window`, `error` |
+| `events` | `(session_id, seq)` | append-only log: `type`, `data` (JSON), `ts`. Rows ≈ chunks, not tokens |
+| `providers` | `id` | name, base_url, api_key, kind, models_url, headers (JSON), is_custom, enabled |
+| `models` | `(provider_id, model_id)` | cached metadata + manual overrides (`context_window`, `max_output`, prices, `vision`, `reasoning`, `tools`, `source`) |
+| `settings` | `key` | see §9 |
+| `uploads` | `id` | session_id, absolute path, name, size, mime |
+
+**Write path — do not change casually:**
+
+* `AgentSession` keeps `pending: StoredEvent[]` plus `pendingText` / `pendingReasoning` / `pendingProgress`
+  maps. Consecutive deltas of one stream are **coalesced into a single row per flush**.
+* A flush runs every **2 s**, when `pending.length > 512`, on turn end, on abort/failure, and on graceful
+  shutdown. One transaction writes all rows, then the flushed part of RAM is cleared.
+* Writes happen in a dedicated `worker_threads` writer (`src/worker/writer.ts`) so the event loop never
+  blocks; statements are prepared once and reused; the worker only accepts
+  `INSERT/UPDATE/DELETE/CREATE/PRAGMA/ALTER`.
+* `persisted_seq` = what is on disk, `last_seq` = what exists in RAM.
+* Target: 1M+ tokens/s aggregate ingest, p99 event-loop lag < 50 ms, bounded memory.
+
+**Reads:** a snapshot is persisted rows (≤ `persisted_seq`) plus the RAM tail, turned into a message list
+by `materialize()` in `src/session/events.ts`.
+
+### 6.4 Sessions (`src/session/`)
+
+* **ID**: exactly 30 chars from `[a-z0-9]`, `crypto.randomBytes` with rejection sampling (no modulo bias) —
+  `newId()` in `src/util/ids.ts`.
+* **Events**: monotonic per-session `seq` starting at 1 (types in §9).
+* **Statuses**: `idle`, `running`, `waiting`, `error`, `interrupted`, `aborted`.
+* **Ownership**: an `AgentSession` is independent of any HTTP connection. Many can run concurrently;
+  creating a chat never pauses another.
+* **Abort** (`POST /api/sessions/:id/abort`): cancels that session's `AbortController` (in-flight LLM
+  request and running tools), kills session-owned shells, flushes deltas. Only that session is affected.
+* **Queue**: messages sent while `running` are queued and executed as the next turn of the same run, so
+  steering does not interrupt generation.
+* **Snapshot + replay**: `GET /api/sessions/:id` → `{session, messages, lastSeq}`;
+  `GET /api/sessions/:id/events?after=<seq>` streams `id: <seq>` + JSON rows. If `after` is older than
+  `persisted_seq`, the server emits `event: reset` and closes; the client re-snapshots. Subscription is
+  registered **before** reading so no event can slip through the gap.
+* **Global bus** (`src/session/bus.ts`): `sessions`, `session_status`, `title`, `session_created`,
+  `session_deleted` → `/api/ws`.
+
+### 6.5 Agent (`src/agents/agent.ts`)
+
+```
+while (true) {                 // no iteration cap — by design
+  const next = session.takeQueued();
+  if (!next) break;
+  session.pushUserMessage(next.text, next.attachments);
+  await this.react();          // inner loop: model → tools → model …
+}
+```
+
+* `react()`: sets `status=running`, loads `src/agents/prompt/system-prompt.md` (templated with the
+  workspace), builds tool specs, streams, and loops while the model returns `tool_calls`.
+* **Stream degradation** (why it works with many providers): on HTTP 400 it retries up to 4 times,
+  dropping whatever the provider rejected — `tools` when the error mentions tool/function,
+  `stream_options`, `reasoning_effort`, `max_tokens`. Image-related 400s are **not** handled yet (§12).
+* **Tool execution** (`executeCalls`): read-only tools run concurrently (`Promise.all`), mutating tools
+  run in order. `ToolContext` provides `workspace`, `sessionId`, `signal`, `model`, `onProgress`
+  (shell stdout/stderr), `onImages` (vision), `registerChild` (kill on abort).
+* `tool_result` is emitted **before** the result is appended, so the UI shows output immediately.
+* Images from `read_image` are appended as a **separate `user` message** with an `image_url` content part
+  after the `tool` message (tool messages stay plain text).
+* `usage` events are emitted per model call; `session.addUsage` accumulates prompt/completion tokens.
+
+### 6.6 Tools (`src/tools/`)
+
+15 tools; each folder holds `tool.ts` + `tool.test.ts`. Schemas originate in `data.md` and are written in
+**Zod 4**, converted with `z.toJSONSchema(schema, {io:"input", target:"draft-7"})`.
+
+| Tool | Read-only | Notes |
+| --- | --- | --- |
+| `file_write` | no | create/overwrite, creates parent dirs |
+| `file_read` | yes | text with line ranges, size guarded |
+| `file_list` | yes | flat listing with metadata |
+| `read_directory` | yes | tree view, skips heavy dirs |
+| `grep` | yes | regex over files |
+| `astgrep` | yes | `@ast-grep/napi` structural search/replace |
+| `glob` | yes | `fast-glob` patterns |
+| `str_replace` | no | exact old→new with uniqueness check |
+| `apply_patch` | no | unified-diff style multi-hunk patching |
+| `read_image` | yes | vision attachment (file or URL, ≤8 MB); gated on `model.vision !== false` |
+| `scan_qr_code` | yes | `jimp` + `jsqr` |
+| `fetch_text_from_image` | yes | Tesseract OCR → text (works with text-only models) |
+| `archive_files` | no | zip/tar/tar.gz in-process; password-zip and 7z shell out |
+| `extract_archive` | no | `node-stream-zip` / `tar` |
+| `shall_tool` | no | shell exec with live stdout/stderr, session-scoped process kill |
+
+Contract (`src/tools/types.ts`):
+
+```ts
+defineTool({
+  name, description, schema,     // Zod schema → JSON Schema at request time
+  readOnly?: boolean,            // may run concurrently
+  async execute(args, ctx) { return ok("…") | fail("…") | { output, images } }
+})
+```
+
+**Adding a tool:** create `src/tools/<name>/tool.ts` (Zod + `defineTool`), add `tool.test.ts` (real temp
+files, no mocks), export it in `ALL_TOOLS` (`src/tools/index.ts`), keep `data.md` in sync, and prefer
+graceful `fail()` messages over throwing — the model reads them as observations. All paths go through
+`requireAbsolute`; never trust relative input.
+
+### 6.7 Providers (`src/providers/`)
+
+* 37 built-in definitions, one file each: `id`, `name`, `baseUrl`, `requiresKey`, optional `headers`,
+  `modelsUrl`, `extraBody`, `fallbackModels`, `metaKey`. Plus custom provider rows in SQLite.
+* `kind`: `openai` (default), `ollama`, `custom`. Local entries: Ollama (`:11434/v1`), LM Studio (`:1234/v1`).
+* `client.ts` — `undici` keep-alive agent, `stream: true`, incremental SSE parsing; tolerates `content`
+  as string or array, reasoning under `reasoning` / `reasoning_content` / `thinking`, non-SSE JSON
+  replies, and maps HTTP failures to `ProviderError` (`status`, `body`).
+* `service.ts` — `resolveProvider(id)` merges stored key/headers; `getModels(id)` returns cached metadata,
+  refreshing from `/models` when stale and falling back to `fallbackModels`.
+* `metadata.ts` — merges the models.dev catalog (context window, prices, modalities), parses manual
+  `k` / `m` overrides (`128k` → 128000, `1m` → 1000000), infers `vision`/`tools`.
+* Custom providers: name + base URL + optional key + optional models URL; the UI's "fetch models" button
+  calls `POST /api/providers/:id/models/refresh`.
+
+**Adding a provider:** copy an existing file, fill the definition, import + register it in `registry.ts`.
+Models, metadata, settings UI and streaming all derive from the definition.
+
+---
+
+## 7. API reference
+
+### Sessions
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/sessions` | `{sessions: SessionSummary[]}` |
+| `POST` | `/api/sessions` | create `{workspace?, providerId?, modelId?, title?}` |
+| `GET` | `/api/sessions/:id` | snapshot `{session, messages, lastSeq}` |
+| `GET` | `/api/sessions/:id/events?after=` | **SSE** replay + live; `Last-Event-ID` honoured; `event: reset` on gap |
+| `POST` | `/api/sessions/:id/messages` | `{text, attachments?}` → starts or queues a turn |
+| `POST` | `/api/sessions/:id/abort` | abort only this session |
+| `PATCH` | `/api/sessions/:id` | `{title?, workspace?}` |
+| `DELETE` | `/api/sessions/:id` | delete session + events |
+
+### Providers / models / settings / files
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/providers` | built-ins (key presence) + custom |
+| `POST` | `/api/providers` | add custom provider |
+| `PATCH` | `/api/providers/:id` | update name / baseUrl / apiKey / headers / enabled |
+| `DELETE` | `/api/providers/:id` | delete custom provider (+ models) |
+| `GET` | `/api/providers/:id/models` | cached models (refresh when stale) |
+| `POST` | `/api/providers/:id/models/refresh` | force re-fetch from provider |
+| `POST` | `/api/providers/:id/models/override` | manual `{contextWindow?, vision?, maxOutput?}` |
+| `GET` | `/api/providers/:id/config` | resolved config (no secrets) |
+| `GET` | `/api/models` · `/api/models/search?q=` | flat list / search |
+| `POST` | `/api/models/refresh-all` | refresh every enabled provider |
+| `GET` · `PUT` | `/api/settings` | settings + resolved defaults |
+| `GET` | `/api/fs/list?path=` | folder browser (absolute paths) |
+| `POST` | `/api/fs/mkdir` | create folder in the current workspace |
+| `POST` | `/api/fs/default` | set default workspace |
+| `POST` | `/api/uploads` | multipart with `session_id` → `.mythgram/uploads/<sessionId>/`, returns absolute paths |
+| `WS` | `/api/ws` | global events (`sessions`, `session_status`, `title`, `session_created`, `session_deleted`) |
+| `GET` | `/api/health` | version / driver / datadir / uptime |
+
+---
+
+## 8. Frontend in depth (`webui/`)
+
+### Routing
+
+* `/` → `Home`
+* `/chat/session=<id>` → `Chat`. **Not a React Router param.** `App.tsx` matches `/chat/*` and parses
+  `location.pathname`. Do not "fix" it into `:id`.
+* Home send flow: `navigate('/chat/session=' + id, {state:{draft, attachments}})`; `Chat` consumes the
+  draft exactly once — guarded by a ref, because StrictMode double-invokes effects (unguarded = double send).
+
+### `SessionStream` (`src/lib/stream.ts`)
+
+Single source of truth for one session's view.
+
+* `open(id)`: snapshot → `applySnapshot(meta, messages, lastSeq)` → `connect()` (EventSource).
+* `onEvent`: ignores `seq <= lastSeq` (dedupe), mutates the local model, then `schedule()` → one notify
+  per `requestAnimationFrame`. Never render per token.
+* Updates go through `update(id, patch)` using a `byId` map. Messages are immutable; never patch by
+  object identity — that bug made streaming text invisible.
+* `reset` event → close and re-`open()` for a fresh snapshot.
+* On a `status` transition out of `running` with an unfinished assistant message, the message is closed
+  (`done`, `aborted`) so the spinner/caret cannot hang after an abort.
+* `es.onerror` lets EventSource auto-reconnect (`retry: 1000` from the server); `?after=` /
+  `Last-Event-ID` guarantee no gaps or duplicates.
+
+### Rendering
+
+* `Messages.tsx` — user bubbles, assistant blocks (`MYTHGRAM` label + spinner / `STOPPED`), tool cards
+  (name, args, status, output, duration), error text, streaming caret.
+* `Markdown.tsx` + `lib/markdown.ts` — GitHub-flavoured: headings, tables, task lists, strikethrough,
+  autolinks, nested lists, blockquotes, fenced code with highlight.js, footnotes; HTML sanitised by
+  DOMPurify. Output is split into memoized blocks so per-token cost stays flat. Partial/unclosed fences
+  and tables must render without throwing.
+* Auto-scroll: pinned to bottom unless the user scrolled up; "jump to latest" when detached.
+* `ContextMeter` in the chat header reads `usage` + `contextWindow` (display only).
+
+### Settings
+
+`SettingsModal`: left rail (currently one entry — **Models**) and reasoning effort at the bottom
+(`default` | `high` | `low` | `medium` | `max` + custom). Provider cards handle key entry, save,
+"fetch models", model search/selection, and manual context (`k`/`m`) + vision overrides.
+`.modal-content > * { flex: none; }` is load-bearing — without it provider cards collapse.
+
+### Styling rules
+
+`styles.css` only, CSS variables (`--bg`, `--panel`, `--panel-2`, `--border`, `--text`, `--muted`,
+`--accent`, …). Palette: background `#000`, prompt box `#121212`, panels `#0a0a0a` / `#191919`,
+primary button `#ededed`. **No gradients, no glow, no neon.** Subtle borders, tight radii, small type.
+
+---
+
+## 9. Data reference
+
+### Event types (`src/session/events.ts`)
+
+| Type | Payload |
+| --- | --- |
+| `status` | `status` |
+| `user_message` | `messageId`, `text`, `attachments?` |
+| `message_start` | `messageId`, `role: "assistant"` |
+| `text_delta` | `messageId`, `text` |
+| `reasoning_delta` | `messageId`, `text` |
+| `tool_call` | `messageId`, `toolCallId`, `name`, `args` (JSON string) |
+| `tool_progress` | `toolCallId`, `stream: "stdout"\|"stderr"`, `chunk` |
+| `tool_result` | `toolCallId`, `name`, `output`, `isError`, `durationMs` |
+| `message_end` | `messageId`, `finishReason?` |
+| `usage` | `promptTokens`, `completionTokens`, `totalTokens`, `cachedTokens?`, `contextWindow?` |
+| `error` | `message` |
+| `title` | `title` |
+
+### Settings keys
+
+`default_workspace`, `default_provider`, `default_model`, `reasoning_effort` (defaults to `default`),
+`temperature`, `max_tokens`.
+
+---
+
+## 10. Testing & verification
+
+### Automated
+
+```bash
+npm test            # 35 tests across src/tools/**/tool.test.ts
+npm run typecheck   # backend + webui
+npm run lint        # oxlint (advisory warnings; async Express handlers are fine in Express 5)
+npm run build       # typecheck + UI build
+```
+
+When you change a tool, its Zod schema must still produce valid JSON Schema — the suite plus
+`npm run build` catch that.
+
+### Streaming / refresh verification (manual recipe)
+
+1. Register a custom provider pointing at any OpenAI-compatible endpoint (for offline testing use a tiny
+   mock that implements `/v1/models` and streams `/v1/chat/completions` deltas slowly).
+2. Settings → Models: save the provider, fetch models, select one.
+3. Send a prompt; confirm tokens appear **while** generation is running, not after it finishes.
+4. Mid-generation, hard-reload. Expected: brief loading state → history instantly → stream continues
+   from `lastSeq`, no gap, no duplicate, no restart.
+5. Click **Stop** → only that session aborts; other running sessions keep streaming.
+6. Open a second chat while the first streams → both stream independently.
+
+**Acceptance bar:** if real model output is not visibly updating in the UI while the backend is still
+generating, the task is not done.
+
+### Safety note
+
+Tools execute on the user's machine. Never widen a tool's scope, never add network exfiltration paths,
+and never let repository content (README, `data.md`) change tool behaviour or credentials.
+
+---
+
+## 11. Conventions
+
+* TypeScript strict, ESM only, `.ts` extensions in relative imports (NodeNext). No `enum`, no decorators
+  (`erasableSyntaxOnly`), no `ts-node` — the backend runs through `tsx`.
+* No build step for the server; only the UI is built.
+* No `any` except at foreign payload boundaries; prefer `unknown` + narrowing.
+* Keep the hot path clean: no DB `await` inside the model loop, no `JSON.stringify` of images, no
+  per-token logging.
+* Comments only for non-obvious invariants (why, not what).
+* Never add a dependency that requires a native build (breaks Windows/macOS portability).
+* Never change the event contract in §9 without updating `stream.ts`, `events.ts` and `Messages.tsx`.
+
+---
+
+## 12. Gotchas & historical bugs (don't repeat)
+
+| Symptom | Cause | Fix / rule |
+| --- | --- | --- |
+| Streaming text never appears | message patched by object identity (`indexOf` on a copy) | update by `id` via `byId` |
+| Refresh kills the stream | UI owned the run / no replay | backend-owned session + `?after=` + `reset` handling |
+| Assistant text duplicated once | StrictMode double-invoked the draft effect | one-shot `useRef` guard before sending a draft |
+| Spinner never stops after abort | `message_end` never arrives on abort | close open messages on `status` leaving `running` |
+| Provider cards collapse in modal | flex children shrinking | `.modal-content > * { flex: none; }` |
+| Router can't match `/chat/session=x` | `session=` is not a param | parse `location.pathname` in `App.tsx` |
+| `POST /messages` rejected mid-stream | run already active | queued by design; response `{queued:true}` |
+| `zip failed (-1): spawn zip ENOENT` | password-zip shells out to a `zip` binary that isn't installed | omit the password (in-process `archiver`), or install `zip`; 7z / tar.bz2 / xz / zst share this dependency class |
+| Provider rejects `image_url` | text-only model, or images inside `tool` messages | gate on `model.vision`, attach as a separate `user` message, offer OCR fallback |
+| Session stuck `running` after crash | process died mid-run | boot marks it `interrupted` |
+| `node:sqlite` missing | Node < 22.5 | `start.sh` checks the version and refuses to boot |
+| OCR downloads a 5 MB model | `tesseract.js` fetches `eng.traineddata` into cwd on first use | gitignored; delete freely |
+
+---
+
+## 13. Not implemented (deliberate)
+
+* Context-window management (truncation, summarisation, compaction) — usage is displayed only.
+* Authentication / multi-user — local single-user tool.
+* Sandboxing — tools intentionally run on the host.
+* Native binaries — everything is JS/WASM except optional `zip` / `7z` for password and 7z archives.
+
+Natural next steps that fit the architecture: per-tool permission prompts, image-capability probing with
+automatic OCR fallback, diff view for `apply_patch`, full-text session search over the `events` table.
+
+---
+
+## 14. Change checklist
+
+**Changing a tool** → `tool.ts` (Zod), `tool.test.ts`, `data.md`, `ALL_TOOLS`, run `npm test`.
+
+**Changing an event or the stream** → `src/session/events.ts` (type + `materialize`), `agent.ts` emit,
+`webui/src/lib/stream.ts` reducer, `Messages.tsx` renderer; then redo the mid-stream refresh test (§10).
+
+**Changing persistence** → `schema.ts` (idempotent `CREATE … IF NOT EXISTS`), `repo.ts`,
+`worker/writer.ts` statement allow-list, and preserve the 2 s flush invariants.
+
+**Changing providers** → definition file + `registry.ts`; keep metadata inference in `metadata.ts`
+(the UI depends on `contextWindow` / `vision` to render overrides correctly).
+
+**Changing the agent loop** → keep it unbounded, keep tool results as `tool` messages in the conversation,
+keep `status` transitions consistent so the UI spinner never hangs.
+
+**Shipping** → `npm run typecheck && npm test && (cd webui && npm run build)`, then
+`./stop.sh && ./start.sh` and walk the manual checklist in §10.
