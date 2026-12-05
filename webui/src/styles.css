@@ -19,8 +19,33 @@
   --ok: #3ddc84;
   --radius: 16px;
   --radius-sm: 8px;
+  --ui-scale: 1;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --sans: Geist, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --ui-scale: 1.08;
+  }
+}
+
+@media (min-width: 1600px) {
+  :root {
+    --ui-scale: 1.14;
+  }
+}
+
+@media (min-width: 1920px) {
+  :root {
+    --ui-scale: 1.18;
+  }
+}
+
+@media (min-width: 2560px) {
+  :root {
+    --ui-scale: 1.3;
+  }
 }
 
 * {
@@ -106,9 +131,11 @@ a:hover {
 
 .app {
   display: flex;
+  width: 100%;
   height: 100%;
   overflow: hidden;
   background: var(--bg);
+  zoom: var(--ui-scale);
 }
 
 /* ---------- rail ---------- */
@@ -1764,6 +1791,8 @@ button.chip:hover {
 
 .settings-main > * {
   max-width: 980px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .settings-page-head {

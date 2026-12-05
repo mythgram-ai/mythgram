@@ -470,7 +470,8 @@ per-provider reasoning. Custom providers also expose an "Add model manually" for
 limit, output limit, vision) and a trash button on manual rows.
 Preferences handles the active model, default reasoning effort (`default` | `high` | `low` | `medium` |
 `max` + custom), and workspace. About shows datadir/workspace/platform/provider counts.
-`settings-main > * { max-width: 980px; }` keeps the page readable on wide screens.
+`settings-main > * { max-width: 980px; margin-inline: auto; }` keeps the page readable and centered on
+wide screens.
 
 ### Styling rules
 
@@ -482,6 +483,11 @@ primary button `#ededed`, muted text `#a1a1a1`, faint text `#808080`. Type is Ge
 small type. The shell is a 52px icon rail; clicking empty rail space or the bottom sidebar button expands
 a 284px chat-history sidebar (`Sidebar.tsx`), collapsed again from its footer or the `×`. The workspace
 and model pickers are centered overlays (`.picker-overlay` / `.picker-shell`).
+
+`--ui-scale` scales the whole `.app` with CSS `zoom`: `1` below 1280px, then `1.08` / `1.14` / `1.18`
+at 1280 / 1600 / 1920, and `1.3` at 2560. Keep `.app` at `width/height: 100%` — `zoom` already divides
+the computed box, so do not divide percentages again or the app leaves a blank strip. Fixed overlays
+live inside `.app`, so they scale and remain centered with the rest of the UI.
 
 ---
 
