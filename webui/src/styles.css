@@ -1020,7 +1020,7 @@ button.chip:hover {
 .prompt {
   position: relative;
   background: var(--surface);
-  border: 1px solid transparent;
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   padding: 12px;
   cursor: text;
@@ -1028,7 +1028,7 @@ button.chip:hover {
 }
 
 .prompt:focus-within {
-  border-color: rgba(255, 255, 255, 0.14);
+  border-color: #3d3d3d;
 }
 
 .prompt textarea {
