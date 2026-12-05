@@ -1,0 +1,76 @@
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL DEFAULT 'New chat',
+  workspace TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'idle',
+  provider_id TEXT,
+  model_id TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  last_seq INTEGER NOT NULL DEFAULT 0,
+  persisted_seq INTEGER NOT NULL DEFAULT 0,
+  prompt_tokens INTEGER NOT NULL DEFAULT 0,
+  completion_tokens INTEGER NOT NULL DEFAULT 0,
+  total_tokens INTEGER NOT NULL DEFAULT 0,
+  context_window INTEGER,
+  error TEXT
+) WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS idx_sessions_updated ON sessions(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS events (
+  session_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  type TEXT NOT NULL,
+  data TEXT NOT NULL,
+  ts INTEGER NOT NULL,
+  PRIMARY KEY (session_id, seq)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS providers (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  base_url TEXT NOT NULL,
+  api_key TEXT,
+  kind TEXT NOT NULL DEFAULT 'openai',
+  models_url TEXT,
+  headers TEXT,
+  is_custom INTEGER NOT NULL DEFAULT 0,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS models (
+  provider_id TEXT NOT NULL,
+  model_id TEXT NOT NULL,
+  display_name TEXT,
+  context_window INTEGER,
+  max_output INTEGER,
+  input_price REAL,
+  output_price REAL,
+  vision INTEGER,
+  reasoning INTEGER,
+  tools INTEGER,
+  source TEXT NOT NULL DEFAULT 'auto',
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (provider_id, model_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS uploads (
+  id TEXT PRIMARY KEY,
+  session_id TEXT,
+  path TEXT NOT NULL,
+  name TEXT,
+  size INTEGER,
+  mime TEXT,
+  created_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS idx_uploads_session ON uploads(session_id);
+`;

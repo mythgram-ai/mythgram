@@ -1,0 +1,98 @@
+import type {
+  Attachment,
+  DirListing,
+  ModelInfo,
+  ProviderSummary,
+  SessionMeta,
+  SessionSummary,
+  SettingsResponse,
+  Snapshot,
+} from "./types.ts";
+
+const BASE = "/api";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(BASE + path, {
+    ...init,
+    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+  });
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) throw new Error(data?.error ?? `${res.status} ${res.statusText}`);
+  return data as T;
+}
+
+export const api = {
+  health: () => request<{ ok: boolean; sqlite: string; driver: string; datadir: string }>("/health"),
+
+  sessions: () => request<{ sessions: SessionSummary[] }>("/sessions"),
+  createSession: (body: { workspace?: string; providerId?: string | null; modelId?: string | null; title?: string }) =>
+    request<{ session: SessionMeta }>("/sessions", { method: "POST", body: JSON.stringify(body) }),
+  snapshot: (id: string) => request<Snapshot>(`/sessions/${id}`),
+  sendMessage: (id: string, text: string, attachments: Attachment[] = []) =>
+    request<{ ok: boolean; queued: boolean }>(`/sessions/${id}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ text, attachments }),
+    }),
+  abort: (id: string) => request<{ ok: boolean }>(`/sessions/${id}/abort`, { method: "POST" }),
+  setWorkspace: (id: string, workspace: string) =>
+    request<{ session: SessionMeta }>(`/sessions/${id}`, { method: "PATCH", body: JSON.stringify({ workspace }) }),
+  rename: (id: string, title: string) =>
+    request<{ session: SessionMeta }>(`/sessions/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
+  remove: (id: string) => request<{ ok: boolean }>(`/sessions/${id}`, { method: "DELETE" }),
+
+  providers: () => request<{ providers: ProviderSummary[] }>("/providers"),
+  createProvider: (body: { name: string; baseUrl: string; apiKey?: string | null; modelsUrl?: string | null }) =>
+    request<{ id: string }>("/providers", { method: "POST", body: JSON.stringify(body) }),
+  updateProvider: (id: string, body: Record<string, unknown>) =>
+    request<{ ok: boolean; providers: ProviderSummary[] }>(`/providers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteProvider: (id: string) => request<{ ok: boolean }>(`/providers/${id}`, { method: "DELETE" }),
+  models: (providerId: string, refresh = false) =>
+    request<{ models: ModelInfo[] }>(`/providers/${providerId}/models${refresh ? "?refresh=1" : ""}`),
+  refreshModels: (providerId: string) =>
+    request<{ models: ModelInfo[] }>(`/providers/${providerId}/models/refresh`, { method: "POST" }),
+  overrideModel: (providerId: string, body: { modelId: string; contextWindow?: number | null; vision?: boolean | null }) =>
+    request<{ models: ModelInfo[] }>(`/providers/${providerId}/models/override`, { method: "POST", body: JSON.stringify(body) }),
+  providerConfig: (id: string) =>
+    request<{ id: string; name: string; baseUrl: string; hasKey: boolean; modelsUrl: string | null; kind: string }>(`/providers/${id}/config`),
+
+  settings: () => request<SettingsResponse>("/settings"),
+  saveSettings: (body: Record<string, unknown>) => request<{ settings: SettingsResponse["settings"] }>("/settings", { method: "PUT", body: JSON.stringify(body) }),
+
+  dirs: (path?: string) => request<DirListing>(`/fs/list${path ? `?path=${encodeURIComponent(path)}` : ""}`),
+  mkdir: (path: string, name: string) => request<{ ok: boolean; path: string }>("/fs/mkdir", { method: "POST", body: JSON.stringify({ path, name }) }),
+  setDefaultWorkspace: (path: string) => request<{ ok: boolean; defaultWorkspace: string }>("/fs/default", { method: "POST", body: JSON.stringify({ path }) }),
+
+  upload: async (sessionId: string, files: File[]): Promise<{ attachments: Attachment[]; directory: string }> => {
+    const form = new FormData();
+    for (const file of files) {
+      const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+      form.append("files", file, rel);
+    }
+    const res = await fetch(`${BASE}/uploads?session=${encodeURIComponent(sessionId)}`, { method: "POST", body: form });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error ?? "Upload failed");
+    return data;
+  },
+};
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+export function formatTokens(n: number): string {
+  if (!n) return "0";
+  if (n < 1000) return String(n);
+  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`;
+  return `${(n / 1_000_000).toFixed(2)}m`;
+}
+
+export function formatPrice(perMillion: number | null | undefined): string {
+  if (perMillion === null || perMillion === undefined) return "—";
+  if (perMillion === 0) return "free";
+  if (perMillion < 0.01) return `$${perMillion.toFixed(4)}`;
+  return `$${perMillion.toFixed(2)}`;
+}

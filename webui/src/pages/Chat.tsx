@@ -1,0 +1,138 @@
+import { useEffect, useReducer, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { api } from "../lib/api.ts";
+import { SessionStream } from "../lib/stream.ts";
+import type { Attachment, SettingsResponse } from "../lib/types.ts";
+import { ContextMeter, MessageList } from "../components/Messages.tsx";
+import { PromptBox } from "../components/PromptBox.tsx";
+import { IconSettings, IconStop } from "../components/Icons.tsx";
+
+interface Props {
+  id: string;
+  settings: SettingsResponse | null;
+  onOpenSettings: () => void;
+  refreshSessions: () => void;
+  refreshSettings: () => void;
+}
+
+export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSettings }: Props) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  const streamRef = useRef<SessionStream | null>(null);
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    const stream = new SessionStream();
+    streamRef.current = stream;
+    const unsubscribe = stream.subscribe(bump);
+    void stream.open(id);
+    refreshSessions();
+    return () => {
+      unsubscribe();
+      stream.dispose();
+      streamRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  const drafted = useRef(false);
+  useEffect(() => {
+    // StrictMode double-invokes effects, so the handoff must be one-shot.
+    if (drafted.current) return;
+    const draft = (location.state as { draft?: string; attachments?: Attachment[] } | null) ?? null;
+    if (!draft?.draft && !draft?.attachments?.length) return;
+    drafted.current = true;
+    navigate(location.pathname, { replace: true, state: null });
+    void (async () => {
+      try {
+        await api.sendMessage(id, draft.draft ?? "", draft.attachments ?? []);
+        refreshSessions();
+      } catch (err) {
+        setError((err as Error).message);
+        setText(draft.draft ?? "");
+        onOpenSettings();
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const stream = streamRef.current;
+  const busy = stream?.status === "running";
+  const messages = stream?.messages ?? [];
+  const streamingId = busy ? [...messages].reverse().find((m) => m.role === "assistant" && !m.done)?.id ?? null : null;
+
+  const send = async (value: string, attachments: Attachment[]) => {
+    if (!id) return;
+    setError(null);
+    try {
+      await api.sendMessage(id, value, attachments);
+      setText("");
+      refreshSessions();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const abort = async () => {
+    if (!id) return;
+    await api.abort(id);
+  };
+
+  const changeWorkspace = async (path: string) => {
+    if (!id) return;
+    await api.setWorkspace(id, path);
+    await api.setDefaultWorkspace(path).catch(() => null);
+    refreshSettings();
+    bump();
+  };
+
+  return (
+    <div className="main">
+      <div className="topbar">
+        <div className="topbar-title" title={stream?.title ?? ""}>
+          {stream?.title || "New chat"}
+        </div>
+        <span className={`dot ${stream?.status ?? "idle"}`} />
+        <div className="topbar-spacer" />
+        <ContextMeter used={stream?.usage.prompt ?? 0} total={stream?.contextWindow ?? null} />
+        {busy && (
+          <button className="btn danger" onClick={abort} title="Stop this session">
+            <IconStop size={12} /> Stop
+          </button>
+        )}
+        <button className="chip" onClick={onOpenSettings} title="Change model">
+          {settings?.settings.default_model ?? "Select model"}
+        </button>
+        <button className="icon-btn" onClick={onOpenSettings} title="Settings">
+          <IconSettings size={16} />
+        </button>
+      </div>
+
+      <MessageList messages={messages} streamingId={streamingId} busy={Boolean(busy)} loading={stream?.loading ?? true} />
+
+      {stream?.error && <div className="error-box" style={{ margin: "0 24px 12px" }}>{stream.error}</div>}
+
+      <div className="composer">
+        <div className="composer-inner">
+          <PromptBox
+            value={text}
+            onChange={setText}
+            onSubmit={send}
+            busy={busy}
+            onAbort={abort}
+            workspace={stream?.workspace ?? settings?.settings.default_workspace ?? ""}
+            onWorkspaceChange={changeWorkspace}
+            modelLabel={settings?.settings.default_model ?? "Select model"}
+            onModelClick={onOpenSettings}
+            uploadSession={id ?? "unsorted"}
+            placeholder="Reply, steer, or give the agent a new task…"
+          />
+          {error && <div className="hint" style={{ paddingTop: 6 }}>{error}</div>}
+        </div>
+      </div>
+    </div>
+  );
+}

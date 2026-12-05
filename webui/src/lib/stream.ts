@@ -1,0 +1,241 @@
+import { api } from "./api.ts";
+import type { MessageView, SessionMeta, SessionStatus, ToolCallView } from "./types.ts";
+
+interface StoredEvent {
+  seq: number;
+  type: string;
+  data: string;
+  ts: number;
+}
+
+type Listener = () => void;
+
+/**
+ * Owns one session's live view: snapshot on open, then SSE deltas applied at most once per
+ * animation frame. The server is the source of truth — a refresh only re-reads the snapshot.
+ */
+export class SessionStream {
+  id = "";
+  messages: MessageView[] = [];
+  lastSeq = 0;
+  status: SessionStatus = "idle";
+  title = "";
+  workspace = "";
+  contextWindow: number | null = null;
+  usage = { prompt: 0, completion: 0, total: 0 };
+  loading = true;
+  error: string | null = null;
+
+  private listeners = new Set<Listener>();
+  private byId = new Map<string, MessageView>();
+  private tools = new Map<string, ToolCallView>();
+  private es: EventSource | null = null;
+  private frame = 0;
+  private disposed = false;
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private notify() {
+    for (const fn of this.listeners) fn();
+  }
+
+  /** Coalesce all mutations in a frame into a single React render. */
+  private schedule() {
+    if (this.frame) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      this.notify();
+    });
+  }
+
+  async open(id: string) {
+    this.id = id;
+    this.loading = true;
+    this.notify();
+    try {
+      const snap = await api.snapshot(id);
+      if (this.disposed) return;
+      this.applySnapshot(snap.session, snap.messages, snap.lastSeq);
+      this.loading = false;
+      this.notify();
+      this.connect();
+    } catch (err) {
+      this.loading = false;
+      this.error = (err as Error).message;
+      this.notify();
+    }
+  }
+
+  private applySnapshot(meta: SessionMeta, messages: MessageView[], lastSeq: number) {
+    this.messages = messages;
+    this.lastSeq = lastSeq;
+    this.status = meta.status;
+    this.title = meta.title;
+    this.workspace = meta.workspace;
+    this.contextWindow = meta.contextWindow;
+    this.usage = meta.usage;
+    this.byId.clear();
+    this.tools.clear();
+    for (const m of messages) {
+      this.byId.set(m.id, m);
+      for (const t of m.toolCalls ?? []) this.tools.set(t.id, t);
+    }
+  }
+
+  private connect() {
+    this.closeStream();
+    const es = new EventSource(`/api/sessions/${this.id}/events?after=${this.lastSeq}`);
+    this.es = es;
+    es.onmessage = (msg) => {
+      try {
+        this.onEvent(JSON.parse(msg.data) as StoredEvent);
+      } catch {
+        /* ignore malformed frame */
+      }
+    };
+    es.addEventListener("reset", () => {
+      // Server could not serve the exact tail (merged rows); re-read the snapshot.
+      es.close();
+      this.es = null;
+      void this.open(this.id);
+    });
+    es.onerror = () => {
+      // EventSource reconnects on its own with the server's retry hint.
+    };
+  }
+
+  private closeStream() {
+    if (this.es) {
+      this.es.close();
+      this.es = null;
+    }
+  }
+
+  /** Replace one message by id, keeping object identity fresh for memoized rows. */
+  private update(id: string, patch: (message: MessageView) => Partial<MessageView>) {
+    const message = this.byId.get(id);
+    if (!message) return;
+    const index = this.messages.findIndex((m) => m.id === id);
+    if (index === -1) return;
+    const next: MessageView = { ...message, ...patch(message) };
+    this.messages = [...this.messages.slice(0, index), next, ...this.messages.slice(index + 1)];
+    this.byId.set(id, next);
+  }
+
+  private onEvent(ev: StoredEvent) {
+    if (ev.seq <= this.lastSeq) return;
+    this.lastSeq = ev.seq;
+    let payload: any;
+    try {
+      payload = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+
+    switch (ev.type) {
+      case "status": {
+        const previous = this.status;
+        this.status = payload.status;
+        if (previous === "running" && payload.status !== "running") {
+          // Generation ended without a message_end (abort or failure): close the open turn.
+          for (const message of [...this.messages]) {
+            if (message.role === "assistant" && !message.done) {
+              this.update(message.id, () => ({ done: true, aborted: payload.status === "aborted" || payload.status === "idle" }));
+            }
+          }
+        }
+        break;
+      }
+      case "title":
+        this.title = payload.title;
+        break;
+      case "user_message": {
+        const message: MessageView = {
+          id: payload.messageId,
+          role: "user",
+          text: payload.text ?? "",
+          done: true,
+          createdAt: ev.ts,
+          attachments: payload.attachments ?? [],
+        };
+        this.messages = [...this.messages, message];
+        this.byId.set(message.id, message);
+        break;
+      }
+      case "message_start": {
+        const message: MessageView = {
+          id: payload.messageId,
+          role: "assistant",
+          text: "",
+          reasoning: "",
+          done: false,
+          createdAt: ev.ts,
+          toolCalls: [],
+        };
+        this.messages = [...this.messages, message];
+        this.byId.set(message.id, message);
+        break;
+      }
+      case "text_delta":
+        this.update(payload.messageId, (message) => ({ text: message.text + (payload.text ?? "") }));
+        break;
+      case "reasoning_delta":
+        this.update(payload.messageId, (message) => ({ reasoning: (message.reasoning ?? "") + (payload.text ?? "") }));
+        break;
+      case "tool_call": {
+        const call: ToolCallView = { id: payload.toolCallId, name: payload.name, args: payload.args ?? "", status: "running" };
+        this.tools.set(call.id, call);
+        this.update(payload.messageId, (message) => ({ toolCalls: [...(message.toolCalls ?? []), call] }));
+        break;
+      }
+      case "tool_result": {
+        const call = this.tools.get(payload.toolCallId);
+        if (!call) break;
+        call.status = payload.isError ? "error" : "done";
+        call.output = payload.output ?? "";
+        call.durationMs = payload.durationMs ?? 0;
+        const owner = this.messages.find((m) => m.toolCalls?.some((t) => t.id === call.id));
+        if (owner) {
+          this.update(owner.id, (message) => ({
+            toolCalls: (message.toolCalls ?? []).map((t) => (t.id === call.id ? { ...call } : t)),
+          }));
+        }
+        break;
+      }
+      case "message_end":
+        this.update(payload.messageId, () => ({ done: true }));
+        break;
+      case "usage":
+        this.usage = {
+          prompt: Math.max(this.usage.prompt, payload.promptTokens ?? 0),
+          completion: this.usage.completion + (payload.completionTokens ?? 0),
+          total: payload.totalTokens ?? this.usage.total,
+        };
+        if (payload.contextWindow) this.contextWindow = payload.contextWindow;
+        break;
+      case "error": {
+        const last = this.messages[this.messages.length - 1];
+        if (last?.role === "assistant") this.update(last.id, () => ({ error: payload.message }));
+        else
+          this.messages = [
+            ...this.messages,
+            { id: `err_${ev.seq}`, role: "assistant", text: "", done: true, createdAt: ev.ts, error: payload.message },
+          ];
+        break;
+      }
+      default:
+        break;
+    }
+    this.schedule();
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.closeStream();
+    if (this.frame) cancelAnimationFrame(this.frame);
+    this.listeners.clear();
+  }
+}

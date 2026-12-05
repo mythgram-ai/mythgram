@@ -1,0 +1,256 @@
+import { newId } from "../util/ids.ts";
+import type { ChatMessage } from "../providers/types.ts";
+import type { Attachment, AgentEvent, MessageView, SessionStatus, StoredEvent } from "./events.ts";
+import { materialize } from "./events.ts";
+import { publish } from "./bus.ts";
+import type { SessionRow } from "../db/repo.ts";
+import { createLogger } from "../util/logger.ts";
+
+const log = createLogger("session");
+
+export interface QueuedMessage {
+  text: string;
+  attachments: Attachment[];
+}
+
+const COALESCE_MS = 16;
+
+/** Delta kinds are coalesced per stream so the DB stores chunks, not tokens. */
+const DELTA_TYPES = new Set(["text_delta", "reasoning_delta", "tool_progress"]);
+
+export class AgentSession {
+  id: string;
+  title: string;
+  workspace: string;
+  status: SessionStatus;
+  providerId: string | null;
+  modelId: string | null;
+  contextWindow: number | null;
+  createdAt: number;
+  updatedAt: number;
+  seq = 0;
+  persistedSeq = 0;
+  pending: StoredEvent[] = [];
+  conversation: ChatMessage[] = [];
+  usage = { prompt: 0, completion: 0, total: 0 };
+  controller = new AbortController();
+  running = false;
+  private subscribers = new Set<(ev: StoredEvent) => void>();
+  private queue: QueuedMessage[] = [];
+  private pendingText = new Map<string, string>();
+  private pendingReasoning = new Map<string, string>();
+  private pendingProgress = new Map<string, string>();
+  private coalesceTimer: NodeJS.Timeout | null = null;
+  private flushRequested: (() => void) | null = null;
+
+  constructor(row: SessionRow) {
+    this.id = row.id;
+    this.title = row.title;
+    this.workspace = row.workspace;
+    this.status = (row.status as SessionStatus) ?? "idle";
+    this.providerId = row.provider_id;
+    this.modelId = row.model_id;
+    this.contextWindow = row.context_window;
+    this.createdAt = row.created_at;
+    this.updatedAt = row.updated_at;
+    this.seq = row.last_seq ?? 0;
+    this.persistedSeq = row.persisted_seq ?? 0;
+    this.usage = { prompt: row.prompt_tokens, completion: row.completion_tokens, total: row.total_tokens };
+  }
+
+  static fromRow(row: SessionRow): AgentSession {
+    return new AgentSession(row);
+  }
+
+  setFlushHook(fn: () => void) {
+    this.flushRequested = fn;
+  }
+
+  // ---- events ---------------------------------------------------------
+
+  private emitRaw(event: AgentEvent) {
+    const seq = ++this.seq;
+    const row: StoredEvent = { seq, type: event.type, data: JSON.stringify(event), ts: Date.now() };
+    this.pending.push(row);
+    this.updatedAt = row.ts;
+    for (const sub of this.subscribers) {
+      try {
+        sub(row);
+      } catch (err) {
+        log.warn(`subscriber failed: ${(err as Error).message}`);
+      }
+    }
+    if (this.pending.length > 512) this.flushRequested?.();
+  }
+
+  emit(event: AgentEvent) {
+    if (DELTA_TYPES.has(event.type)) throw new Error("use delta() for delta events");
+    this.flushDeltas();
+    this.emitRaw(event);
+    if (event.type === "status") publish({ type: "session_status", sessionId: this.id, status: event.status });
+    if (event.type === "title") publish({ type: "title", sessionId: this.id, title: event.title });
+  }
+
+  delta(kind: "text" | "reasoning", messageId: string, text: string) {
+    if (!text) return;
+    const map = kind === "text" ? this.pendingText : this.pendingReasoning;
+    map.set(messageId, (map.get(messageId) ?? "") + text);
+    this.scheduleCoalesce();
+  }
+
+  toolProgress(toolCallId: string, stream: "stdout" | "stderr", chunk: string) {
+    if (!chunk) return;
+    const key = `${toolCallId}\u0000${stream}`;
+    this.pendingProgress.set(key, (this.pendingProgress.get(key) ?? "") + chunk);
+    this.scheduleCoalesce();
+  }
+
+  private scheduleCoalesce() {
+    if (this.coalesceTimer) return;
+    this.coalesceTimer = setTimeout(() => {
+      this.coalesceTimer = null;
+      this.flushDeltas();
+    }, COALESCE_MS);
+    this.coalesceTimer.unref?.();
+  }
+
+  flushDeltas() {
+    if (this.coalesceTimer) {
+      clearTimeout(this.coalesceTimer);
+      this.coalesceTimer = null;
+    }
+    if (this.pendingText.size) {
+      const entries = [...this.pendingText];
+      this.pendingText.clear();
+      for (const [messageId, text] of entries) this.emitRaw({ type: "text_delta", messageId, text });
+    }
+    if (this.pendingReasoning.size) {
+      const entries = [...this.pendingReasoning];
+      this.pendingReasoning.clear();
+      for (const [messageId, text] of entries) this.emitRaw({ type: "reasoning_delta", messageId, text });
+    }
+    if (this.pendingProgress.size) {
+      const entries = [...this.pendingProgress];
+      this.pendingProgress.clear();
+      for (const [key, chunk] of entries) {
+        const [toolCallId, stream] = key.split("\u0000");
+        this.emitRaw({ type: "tool_progress", toolCallId, stream: stream as "stdout" | "stderr", chunk });
+      }
+    }
+  }
+
+  subscribe(fn: (ev: StoredEvent) => void): () => void {
+    this.subscribers.add(fn);
+    return () => this.subscribers.delete(fn);
+  }
+
+  get subscriberCount() {
+    return this.subscribers.size;
+  }
+
+  // ---- state ----------------------------------------------------------
+
+  setStatus(status: SessionStatus) {
+    if (this.status === status) return;
+    this.status = status;
+    this.emit({ type: "status", status });
+  }
+
+  setTitle(title: string) {
+    if (this.title === title) return;
+    this.title = title;
+    this.emit({ type: "title", title });
+  }
+
+  pushUserMessage(text: string, attachments: Attachment[] = []): string {
+    const messageId = newId("msg");
+    const note = attachments.length
+      ? `\n\n[Attached files for this request — read them with file_read before answering]\n${attachments
+          .map((a) => `- ${a.path}${a.isDirectory ? "/ (directory)" : ""} (${a.name})`)
+          .join("\n")}`
+      : "";
+    this.emit({ type: "user_message", messageId, text, attachments });
+    this.conversation.push({ role: "user", content: text + note });
+    return messageId;
+  }
+
+  queueMessage(text: string, attachments: Attachment[] = []) {
+    this.queue.push({ text, attachments });
+  }
+
+  takeQueued(): QueuedMessage | undefined {
+    return this.queue.shift();
+  }
+
+  get queuedCount() {
+    return this.queue.length;
+  }
+
+  abort() {
+    this.controller.abort();
+    this.flushDeltas();
+  }
+
+  resetAbortController() {
+    this.controller = new AbortController();
+  }
+
+  addUsage(usage: { promptTokens: number; completionTokens: number; totalTokens: number }) {
+    this.usage = {
+      prompt: Math.max(this.usage.prompt, usage.promptTokens),
+      completion: this.usage.completion + usage.completionTokens,
+      total: usage.totalTokens || this.usage.total + usage.completionTokens,
+    };
+  }
+
+  messages(): MessageView[] {
+    return materialize(this.pending);
+  }
+
+  snapshot() {
+    return {
+      id: this.id,
+      title: this.title,
+      workspace: this.workspace,
+      status: this.status,
+      providerId: this.providerId,
+      modelId: this.modelId,
+      contextWindow: this.contextWindow,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt,
+      lastSeq: this.seq,
+      persistedSeq: this.persistedSeq,
+      usage: this.usage,
+      running: this.running,
+      queued: this.queue.length,
+    };
+  }
+}
+
+/** Merge adjacent same-stream deltas so one flush writes ~one row per stream, not per token. */
+export function mergeRows(rows: StoredEvent[]): StoredEvent[] {
+  const out: StoredEvent[] = [];
+  for (const row of rows) {
+    const prev = out[out.length - 1];
+    if (prev && prev.type === row.type && DELTA_TYPES.has(row.type)) {
+      try {
+        const a = JSON.parse(prev.data);
+        const b = JSON.parse(row.data);
+        const same =
+          row.type === "tool_progress"
+            ? a.toolCallId === b.toolCallId && a.stream === b.stream
+            : a.messageId === b.messageId;
+        if (same) {
+          const merged =
+            row.type === "tool_progress"
+              ? { ...b, chunk: `${a.chunk}${b.chunk}` }
+              : { ...b, text: `${a.text}${b.text}` };
+          out[out.length - 1] = { seq: row.seq, type: row.type, data: JSON.stringify(merged), ts: row.ts };
+          continue;
+        }
+      } catch {}
+    }
+    out.push(row);
+  }
+  return out;
+}

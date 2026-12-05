@@ -1,0 +1,173 @@
+import { useEffect, useRef, useState } from "react";
+import { api, formatBytes } from "../lib/api.ts";
+import type { Attachment } from "../lib/types.ts";
+import { IconArrowUp, IconFolder, IconPaperclip, IconStop } from "./Icons.tsx";
+import { WorkspacePicker } from "./WorkspacePicker.tsx";
+
+interface Props {
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: (text: string, attachments: Attachment[]) => void;
+  busy?: boolean;
+  onAbort?: () => void;
+  workspace: string;
+  onWorkspaceChange: (path: string) => void;
+  modelLabel: string;
+  onModelClick: () => void;
+  uploadSession: string;
+  placeholder?: string;
+  autoFocus?: boolean;
+}
+
+export function PromptBox({
+  value,
+  onChange,
+  onSubmit,
+  busy,
+  onAbort,
+  workspace,
+  onWorkspaceChange,
+  modelLabel,
+  onModelClick,
+  uploadSession,
+  placeholder,
+  autoFocus,
+}: Props) {
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (autoFocus) textarea.current?.focus();
+  }, [autoFocus]);
+
+  useEffect(() => {
+    const el = textarea.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 320)}px`;
+  }, [value]);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const close = () => setPickerOpen(false);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [pickerOpen]);
+
+  const upload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setUploading(true);
+    setError(null);
+    try {
+      const res = await api.upload(uploadSession, Array.from(files));
+      setAttachments((prev) => [...prev, ...res.attachments]);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = "";
+      if (folderInput.current) folderInput.current.value = "";
+    }
+  };
+
+  const submit = () => {
+    if (busy) {
+      onAbort?.();
+      return;
+    }
+    if (!value.trim() && attachments.length === 0) return;
+    onSubmit(value.trim(), attachments);
+    setAttachments([]);
+  };
+
+  return (
+    <div className="prompt" onClick={(e) => e.stopPropagation()}>
+      {attachments.length > 0 && (
+        <div className="attachments">
+          {attachments.map((a) => (
+            <span key={a.id} className="attachment" title={a.path}>
+              <IconPaperclip size={12} />
+              <span>{a.name}</span>
+              <span style={{ color: "#5c5c5c" }}>{formatBytes(a.size)}</span>
+              <button onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== a.id))} title="Remove">
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <textarea
+        ref={textarea}
+        value={value}
+        placeholder={placeholder ?? "Ask Mythgram to build, fix, read, search or run something…"}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            submit();
+          }
+        }}
+      />
+
+      <div className="prompt-bar">
+        <input ref={fileInput} type="file" multiple hidden onChange={(e) => void upload(e.target.files)} />
+        <input
+          ref={folderInput}
+          type="file"
+          hidden
+          multiple
+          {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+          onChange={(e) => void upload(e.target.files)}
+        />
+
+        <button className="icon-btn" title="Attach files" onClick={() => fileInput.current?.click()} disabled={uploading}>
+          <IconPaperclip />
+        </button>
+        <button className="icon-btn" title="Attach a folder" onClick={() => folderInput.current?.click()} disabled={uploading}>
+          <IconFolder />
+        </button>
+
+        <button
+          className="chip"
+          title="Agent workspace — click to change"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPickerOpen((open) => !open);
+          }}
+        >
+          <IconFolder size={13} />
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 210 }}>{workspace}</span>
+        </button>
+
+        <button className="chip" onClick={onModelClick} title="Change model">
+          {modelLabel}
+        </button>
+
+        <button className="send-btn" onClick={submit} disabled={!busy && !value.trim() && attachments.length === 0} title={busy ? "Stop" : "Send"}>
+          {busy ? <IconStop /> : <IconArrowUp />}
+        </button>
+      </div>
+
+      {pickerOpen && (
+        <div style={{ position: "absolute", left: 10, bottom: 52 }} onClick={(e) => e.stopPropagation()}>
+          <WorkspacePicker
+            current={workspace}
+            onPick={(path) => {
+              onWorkspaceChange(path);
+              setPickerOpen(false);
+            }}
+            onClose={() => setPickerOpen(false)}
+          />
+        </div>
+      )}
+
+      {(error || uploading) && <div className="hint" style={{ paddingTop: 6 }}>{uploading ? "Uploading…" : error}</div>}
+    </div>
+  );
+}

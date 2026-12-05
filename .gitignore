@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.mythgram/
+webui/dist/
+webui/node_modules/
+.run/
+workspace/
+*.traineddata
+*.log
+.env
+.DS_Store

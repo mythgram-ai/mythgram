@@ -1,0 +1,131 @@
+import express from "express";
+import { createServer } from "node:http";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { WebSocketServer } from "ws";
+import { ensureDatadir, datadir } from "../datadir/index.ts";
+import { db } from "../db/index.ts";
+import { repo } from "../db/repo.ts";
+import { manager } from "../session/manager.ts";
+import { globalBus } from "../session/bus.ts";
+import { sessionsRouter } from "./routes/sessions.ts";
+import { providersRouter } from "./routes/providers.ts";
+import { settingsRouter } from "./routes/settings.ts";
+import { fsRouter } from "./routes/fs.ts";
+import { uploadsRouter } from "./routes/uploads.ts";
+import { modelsRouter } from "./routes/models.ts";
+import { createLogger } from "../util/logger.ts";
+
+const log = createLogger("server");
+const PORT = Number(process.env.PORT ?? 1000);
+
+async function main() {
+  ensureDatadir();
+  const info = await db.init();
+  await manager.init();
+
+  if (!(await repo.getSetting("default_workspace"))) {
+    await repo.setSetting("default_workspace", datadir.defaultWorkspace);
+  }
+  if (!(await repo.getSetting("reasoning_effort"))) {
+    await repo.setSetting("reasoning_effort", "default");
+  }
+
+  const app = express();
+  app.disable("x-powered-by");
+  app.use(express.json({ limit: "128mb" }));
+  app.use(express.urlencoded({ extended: true, limit: "128mb" }));
+  app.use((req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", req.headers.origin ?? "*");
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader("Access-Control-Allow-Headers", "content-type, last-event-id");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,PUT,DELETE,OPTIONS");
+    if (req.method === "OPTIONS") return res.sendStatus(204);
+    next();
+  });
+
+  app.get("/api/health", (_req, res) => {
+    res.json({
+      ok: true,
+      app: "mythgram",
+      sqlite: info.version,
+      driver: info.driver,
+      datadir: datadir.path,
+      uptime: Math.round(process.uptime()),
+    });
+  });
+
+  app.use("/api/sessions", sessionsRouter);
+  app.use("/api/providers", providersRouter);
+  app.use("/api/settings", settingsRouter);
+  app.use("/api/fs", fsRouter);
+  app.use("/api/uploads", uploadsRouter);
+  app.use("/api/models", modelsRouter);
+
+  const webuiDist = join(datadir.root, "webui", "dist");
+  if (existsSync(join(webuiDist, "index.html"))) {
+    app.use(express.static(webuiDist, { index: false, maxAge: "1h" }));
+    app.use((req, res, next) => {
+      if (req.method !== "GET" || req.path.startsWith("/api")) return next();
+      res.sendFile(join(webuiDist, "index.html"));
+    });
+  }
+
+  app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    log.error(err.message);
+    if (!res.headersSent) res.status(500).json({ error: err.message });
+  });
+
+  const server = createServer(app);
+  const wss = new WebSocketServer({ server, path: "/api/ws" });
+
+  wss.on("connection", (ws) => {
+    manager
+      .list()
+      .then((sessions) => ws.send(JSON.stringify({ type: "sessions", sessions })))
+      .catch(() => {});
+    const listener = (event: unknown) => {
+      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(event));
+    };
+    globalBus.on("event", listener);
+    ws.on("close", () => globalBus.off("event", listener));
+    ws.on("error", () => globalBus.off("event", listener));
+  });
+
+  server.listen(PORT, () => {
+    log.info(`mythgram backend listening on http://localhost:${PORT}`);
+    log.info(`sqlite ${info.version} (${info.driver}) at ${datadir.databaseFile}`);
+    log.info(`datadir ${datadir.path}`);
+  });
+
+  server.on("error", (err: NodeJS.ErrnoException) => {
+    if (err.code === "EADDRINUSE") {
+      log.error(`port ${PORT} is already in use. Run ./stop.sh or set PORT to a free port.`);
+      process.exit(1);
+    }
+    log.error(err.message);
+  });
+
+  let shuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    log.info(`${signal} received, flushing sessions…`);
+    try {
+      await manager.shutdown();
+      await db.close();
+    } catch (err) {
+      log.error(`shutdown error: ${(err as Error).message}`);
+    }
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 3000).unref();
+  };
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  process.on("unhandledRejection", (reason) => log.error(`unhandled rejection: ${String(reason)}`));
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

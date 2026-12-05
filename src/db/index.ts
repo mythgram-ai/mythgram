@@ -1,0 +1,106 @@
+import { Worker } from "node:worker_threads";
+import { fileURLToPath } from "node:url";
+import { openSqlite, type SqliteDb } from "./sqlite.ts";
+import { SCHEMA_SQL } from "./schema.ts";
+import { datadir } from "../datadir/index.ts";
+import { createLogger } from "../util/logger.ts";
+import type { EventRow, TokenUsage } from "../worker/writer.ts";
+
+const log = createLogger("db");
+
+let worker: Worker | null = null;
+let seq = 0;
+const waiting = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
+let reader: SqliteDb | null = null;
+let readyResolve: (v: { version: string; driver: string }) => void;
+const ready = new Promise<{ version: string; driver: string }>((r) => (readyResolve = r));
+
+function call<T = void>(payload: Record<string, unknown>, transfer?: any[]): Promise<T> {
+  if (!worker) return Promise.reject(new Error("writer not started"));
+  const id = ++seq;
+  return new Promise<T>((resolve, reject) => {
+    waiting.set(id, { resolve, reject });
+    worker!.postMessage({ id, ...payload }, transfer);
+  });
+}
+
+export const db = {
+  get ready() {
+    return ready;
+  },
+
+  async init(): Promise<{ version: string; driver: string }> {
+    reader = await openSqlite(datadir.databaseFile);
+    await reader.exec(SCHEMA_SQL);
+
+    const workerUrl = new URL("../worker/writer.ts", import.meta.url);
+    worker = new Worker(workerUrl, {
+      env: { ...process.env, MYTHGRAM_DB_FILE: datadir.databaseFile },
+      execArgv: process.execArgv.includes("--import") ? process.execArgv : [...process.execArgv, "--import", "tsx"],
+      stdout: true,
+      stderr: true,
+    });
+    worker.stdout?.on("data", (d) => log.debug(String(d).trim()));
+    worker.stderr?.on("data", (d) => log.error(String(d).trim()));
+    worker.on("message", (msg: any) => {
+      if (msg.type === "ready") {
+        log.info(`sqlite ready: ${msg.driver} ${msg.version}`);
+        readyResolve({ version: msg.version, driver: msg.driver });
+        return;
+      }
+      if (msg.type === "fatal") {
+        log.error(`writer fatal: ${msg.error}`);
+        for (const w of waiting.values()) w.reject(new Error(msg.error));
+        waiting.clear();
+        return;
+      }
+      const w = waiting.get(msg.id);
+      if (!w) return;
+      waiting.delete(msg.id);
+      if (msg.ok) w.resolve(undefined);
+      else w.reject(new Error(msg.error));
+    });
+    worker.on("error", (err: Error) => log.error(`writer error: ${err.message}`));
+    await ready;
+    return ready;
+  },
+
+  /** Persist a batch of already-coalesced events for one session in a single transaction. */
+  async flush(sessionId: string, rows: EventRow[], lastSeq: number, extra?: { status?: string; title?: string; tokens?: TokenUsage }) {
+    if (!rows.length && !extra) return;
+    await call({ type: "flush", sessionId, rows, lastSeq, ...extra });
+  },
+
+  async exec(sql: string, params?: unknown[]) {
+    await call({ type: "exec", sql, params });
+  },
+
+  async execMany(statements: { sql: string; params?: unknown[] }[]) {
+    await call({ type: "execMany", statements });
+  },
+
+  async all<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]> {
+    if (!reader) throw new Error("reader not ready");
+    return reader.all<T>(sql, params);
+  },
+
+  async get<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T | undefined> {
+    if (!reader) throw new Error("reader not ready");
+    return reader.get<T>(sql, params);
+  },
+
+  async close() {
+    if (worker) {
+      try {
+        await call({ type: "close" });
+      } catch {}
+      await worker.terminate().catch(() => {});
+      worker = null;
+    }
+    if (reader) await reader.close();
+    reader = null;
+  },
+};
+
+export const dbFile = datadir.databaseFile;
+export type { EventRow, TokenUsage };

@@ -1,0 +1,218 @@
+export type SessionStatus = "idle" | "running" | "waiting" | "error" | "interrupted" | "aborted";
+
+export interface Attachment {
+  id: string;
+  name: string;
+  path: string;
+  size: number;
+  mime?: string | null;
+  isDirectory?: boolean;
+}
+
+export type AgentEvent =
+  | { type: "status"; status: SessionStatus }
+  | { type: "user_message"; messageId: string; text: string; attachments?: Attachment[] }
+  | { type: "message_start"; messageId: string; role: "assistant" }
+  | { type: "text_delta"; messageId: string; text: string }
+  | { type: "reasoning_delta"; messageId: string; text: string }
+  | { type: "tool_call"; messageId: string; toolCallId: string; name: string; args: string }
+  | { type: "tool_progress"; toolCallId: string; stream: "stdout" | "stderr"; chunk: string }
+  | { type: "tool_result"; toolCallId: string; name: string; output: string; isError: boolean; durationMs: number }
+  | { type: "message_end"; messageId: string; finishReason?: string | null }
+  | {
+      type: "usage";
+      promptTokens: number;
+      completionTokens: number;
+      totalTokens: number;
+      cachedTokens?: number;
+      contextWindow?: number | null;
+    }
+  | { type: "error"; message: string }
+  | { type: "title"; title: string };
+
+export interface StoredEvent {
+  seq: number;
+  type: string;
+  data: string;
+  ts: number;
+}
+
+export interface ToolCallView {
+  id: string;
+  name: string;
+  args: string;
+  status: "running" | "done" | "error";
+  output?: string;
+  durationMs?: number;
+}
+
+export interface MessageView {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  reasoning?: string;
+  done: boolean;
+  createdAt: number;
+  attachments?: Attachment[];
+  toolCalls?: ToolCallView[];
+  error?: string;
+}
+
+/**
+ * Rebuild the LLM conversation from persisted events (used after a server restart).
+ * Tool results are attached in the order the model produced them.
+ */
+export function eventsToConversation(events: { seq: number; type: string; data: string; ts: number }[]): import("../providers/types.ts").ChatMessage[] {
+  const conversation: import("../providers/types.ts").ChatMessage[] = [];
+  let current: import("../providers/types.ts").ChatMessage | null = null;
+
+  const flushAssistant = () => {
+    if (!current) return;
+    if (current.content || current.tool_calls?.length) conversation.push(current);
+    current = null;
+  };
+
+  for (const ev of events) {
+    let payload: any;
+    try {
+      payload = JSON.parse(ev.data);
+    } catch {
+      continue;
+    }
+    switch (ev.type) {
+      case "user_message":
+        flushAssistant();
+        conversation.push({ role: "user", content: payload.text ?? "" });
+        break;
+      case "message_start":
+        flushAssistant();
+        current = { role: "assistant", content: "", tool_calls: [] };
+        break;
+      case "text_delta":
+        if (current) current.content = `${current.content ?? ""}${payload.text ?? ""}`;
+        break;
+      case "tool_call":
+        if (current) {
+          current.tool_calls = current.tool_calls ?? [];
+          current.tool_calls.push({
+            id: payload.toolCallId,
+            type: "function",
+            function: { name: payload.name, arguments: payload.args ?? "{}" },
+          });
+        }
+        break;
+      case "tool_result":
+        flushAssistant();
+        conversation.push({ role: "tool", tool_call_id: payload.toolCallId, content: payload.output ?? "" });
+        break;
+      case "error":
+        flushAssistant();
+        break;
+      default:
+        break;
+    }
+  }
+  flushAssistant();
+  return conversation;
+}
+
+/**
+ * Fold the event log into the message list the UI renders. Used by the snapshot endpoint so a
+ * refresh paints instantly without replaying thousands of deltas in the browser.
+ */
+export function materialize(events: { seq: number; type: string; data: string; ts: number }[]): MessageView[] {
+  const messages: MessageView[] = [];
+  const byId = new Map<string, MessageView>();
+  const toolIndex = new Map<string, ToolCallView>();
+
+  for (const ev of events) {
+    let payload: any;
+    try {
+      payload = JSON.parse(ev.data);
+    } catch {
+      continue;
+    }
+    switch (ev.type) {
+      case "user_message": {
+        const msg: MessageView = {
+          id: payload.messageId,
+          role: "user",
+          text: payload.text ?? "",
+          done: true,
+          createdAt: ev.ts,
+          attachments: payload.attachments ?? [],
+        };
+        messages.push(msg);
+        byId.set(msg.id, msg);
+        break;
+      }
+      case "message_start": {
+        const msg: MessageView = {
+          id: payload.messageId,
+          role: "assistant",
+          text: "",
+          reasoning: "",
+          done: false,
+          createdAt: ev.ts,
+          toolCalls: [],
+        };
+        messages.push(msg);
+        byId.set(msg.id, msg);
+        break;
+      }
+      case "text_delta": {
+        const msg = byId.get(payload.messageId);
+        if (msg) msg.text += payload.text ?? "";
+        break;
+      }
+      case "reasoning_delta": {
+        const msg = byId.get(payload.messageId);
+        if (msg) msg.reasoning = (msg.reasoning ?? "") + (payload.text ?? "");
+        break;
+      }
+      case "tool_call": {
+        const msg = byId.get(payload.messageId);
+        const view: ToolCallView = {
+          id: payload.toolCallId,
+          name: payload.name,
+          args: payload.args ?? "",
+          status: "running",
+        };
+        msg?.toolCalls?.push(view);
+        toolIndex.set(view.id, view);
+        break;
+      }
+      case "tool_result": {
+        const view = toolIndex.get(payload.toolCallId);
+        if (view) {
+          view.status = payload.isError ? "error" : "done";
+          view.output = payload.output ?? "";
+          view.durationMs = payload.durationMs ?? 0;
+        }
+        break;
+      }
+      case "message_end": {
+        const msg = byId.get(payload.messageId);
+        if (msg) msg.done = true;
+        break;
+      }
+      case "error": {
+        const last = messages[messages.length - 1];
+        if (last?.role === "assistant") last.error = payload.message;
+        else
+          messages.push({
+            id: `err_${ev.seq}`,
+            role: "assistant",
+            text: "",
+            done: true,
+            createdAt: ev.ts,
+            error: payload.message,
+          });
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return messages;
+}

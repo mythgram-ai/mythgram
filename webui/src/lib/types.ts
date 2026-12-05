@@ -1,0 +1,128 @@
+export type SessionStatus = "idle" | "running" | "waiting" | "error" | "interrupted" | "aborted";
+
+export interface Attachment {
+  id: string;
+  name: string;
+  path: string;
+  size: number;
+  mime?: string | null;
+  isDirectory?: boolean;
+}
+
+export interface ToolCallView {
+  id: string;
+  name: string;
+  args: string;
+  status: "running" | "done" | "error";
+  output?: string;
+  durationMs?: number;
+}
+
+export interface MessageView {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  reasoning?: string;
+  done: boolean;
+  aborted?: boolean;
+  createdAt: number;
+  attachments?: Attachment[];
+  toolCalls?: ToolCallView[];
+  error?: string;
+}
+
+export interface SessionMeta {
+  id: string;
+  title: string;
+  workspace: string;
+  status: SessionStatus;
+  providerId: string | null;
+  modelId: string | null;
+  contextWindow: number | null;
+  createdAt: number;
+  updatedAt: number;
+  lastSeq: number;
+  persistedSeq: number;
+  usage: { prompt: number; completion: number; total: number };
+  running: boolean;
+  queued: number;
+}
+
+export interface Snapshot {
+  session: SessionMeta;
+  messages: MessageView[];
+  lastSeq: number;
+  persistedSeq: number;
+}
+
+export interface SessionSummary {
+  id: string;
+  title: string;
+  workspace: string;
+  status: SessionStatus;
+  providerId: string | null;
+  modelId: string | null;
+  updatedAt: number;
+  totalTokens: number;
+  contextWindow: number | null;
+}
+
+export interface ProviderSummary {
+  id: string;
+  name: string;
+  baseUrl: string;
+  kind: string;
+  requiresKey: boolean;
+  isCustom: boolean;
+  enabled: boolean;
+  hasKey: boolean;
+  docsUrl?: string;
+  description?: string;
+  local?: boolean;
+  modelCount: number;
+  modelsFetchedAt: number | null;
+}
+
+export interface ModelInfo {
+  id: string;
+  name: string;
+  contextWindow: number | null;
+  maxOutput?: number | null;
+  inputPrice?: number | null;
+  outputPrice?: number | null;
+  vision: boolean | null;
+  reasoning?: boolean | null;
+  tools?: boolean | null;
+  source?: string;
+}
+
+export interface Settings {
+  default_provider: string | null;
+  default_model: string | null;
+  default_workspace: string | null;
+  reasoning_effort: string | null;
+  temperature: number | null;
+  max_tokens: number | null;
+}
+
+export interface SettingsResponse {
+  settings: Settings;
+  datadir: string;
+  defaultWorkspace: string;
+  platform: string;
+  providers: { id: string; name: string; modelCount: number; hasKey: boolean; isCustom: boolean }[];
+}
+
+export interface DirEntry {
+  name: string;
+  path: string;
+}
+
+export interface DirListing {
+  path: string;
+  parent: string | null;
+  dirs: DirEntry[];
+  home: string;
+  root: string;
+  defaultWorkspace: string;
+}
