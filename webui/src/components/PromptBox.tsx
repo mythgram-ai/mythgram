@@ -226,7 +226,14 @@ export function PromptBox({
           <span className="chip-label">{modelId ?? "Select model"}</span>
         </button>
 
-        <button className="send-btn" onClick={submit} disabled={!busy && !value.trim() && attachments.length === 0} title={busy ? "Stop" : "Send"}>
+        <button
+          type="button"
+          className={`send-btn${busy ? " stop" : ""}`}
+          onClick={submit}
+          disabled={!busy && !value.trim() && attachments.length === 0}
+          title={busy ? "Stop agent" : "Send message"}
+          aria-label={busy ? "Stop agent" : "Send message"}
+        >
           {busy ? <IconStop /> : <IconArrowUp />}
         </button>
       </div>

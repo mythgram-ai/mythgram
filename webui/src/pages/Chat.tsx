@@ -5,7 +5,6 @@ import { SessionStream } from "../lib/stream.ts";
 import type { Attachment, SettingsResponse } from "../lib/types.ts";
 import { ContextMeter, MessageList } from "../components/Messages.tsx";
 import { PromptBox } from "../components/PromptBox.tsx";
-import { IconStop } from "../components/Icons.tsx";
 
 interface Props {
   id: string;
@@ -118,11 +117,6 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
         <span className={`dot ${stream?.status ?? "idle"}`} />
         <div className="topbar-spacer" />
         <ContextMeter used={stream?.usage.prompt ?? 0} total={stream?.contextWindow ?? null} />
-        {busy && (
-          <button className="btn danger" onClick={abort} title="Stop this session">
-            <IconStop size={12} /> Stop
-          </button>
-        )}
       </div>
 
       <MessageList messages={messages} streamingId={streamingId} busy={Boolean(busy)} loading={stream?.loading ?? true} />

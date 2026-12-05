@@ -542,7 +542,7 @@ When you change a tool, its Zod schema must still produce valid JSON Schema — 
 3. Send a prompt; confirm tokens appear **while** generation is running, not after it finishes.
 4. Mid-generation, hard-reload. Expected: brief loading state → history instantly → stream continues
    from `lastSeq`, no gap, no duplicate, no restart.
-5. Click **Stop** → only that session aborts; other running sessions keep streaming.
+5. Click the composer's stop button → only that session aborts; other running sessions keep streaming.
 6. Open a second chat while the first streams → both stream independently.
 
 **Acceptance bar:** if real model output is not visibly updating in the UI while the backend is still

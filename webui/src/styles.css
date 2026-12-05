@@ -1160,6 +1160,16 @@ button.chip:hover {
   background: #fff;
 }
 
+.send-btn.stop {
+  background: rgba(255, 95, 86, 0.14);
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px rgba(255, 95, 86, 0.35);
+}
+
+.send-btn.stop:hover:not(:disabled) {
+  background: rgba(255, 95, 86, 0.22);
+}
+
 .send-btn:disabled {
   background: #242424;
   color: #6b6b6b;
