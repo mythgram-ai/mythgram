@@ -1,10 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api, formatPrice, formatTokens } from "../lib/api.ts";
 import type { ModelInfo, ProviderSummary, Settings } from "../lib/types.ts";
-import { IconCheck, IconChevron, IconPlus, IconRefresh, IconSearch, IconTrash, IconX } from "./Icons.tsx";
+import {
+  IconArrowLeft,
+  IconCheck,
+  IconChevron,
+  IconExternal,
+  IconInfo,
+  IconLayers,
+  IconPlus,
+  IconRefresh,
+  IconSearch,
+  IconSliders,
+  IconTrash,
+  IconX,
+} from "../components/Icons.tsx";
+import { WorkspacePicker } from "../components/WorkspacePicker.tsx";
 
 interface Props {
-  onClose: () => void;
   onChanged: () => void;
 }
 
@@ -37,6 +51,78 @@ function parseContextLimit(input: string): number | null {
   if (unit === "k") return Math.round(n * 1_000);
   if (unit === "m") return Math.round(n * 1_000_000);
   return Math.round(n);
+}
+
+const SUBDOMAIN_PREFIXES = new Set([
+  "www",
+  "docs",
+  "api",
+  "console",
+  "integrate",
+  "router",
+  "openai",
+  "api-docs",
+  "inference-docs",
+  "open",
+  "llm",
+  "ai-gateway",
+  "gen",
+  "platform",
+  "cloud",
+  "dashboard",
+  "app",
+  "beta",
+]);
+
+/** Resolve the public website for a provider so its own favicon can be shown. */
+function providerDomain(provider: ProviderSummary): string {
+  const candidates = [provider.docsUrl, provider.baseUrl].filter(Boolean) as string[];
+  for (const raw of candidates) {
+    try {
+      const host = new URL(raw).hostname.replace(/^www\./i, "");
+      if (!host || host === "localhost" || host === "127.0.0.1") continue;
+      if (host === "github.com" && provider.baseUrl) continue;
+      const parts = host.split(".");
+      while (parts.length > 2 && SUBDOMAIN_PREFIXES.has(parts[0])) parts.shift();
+      const domain = parts.join(".");
+      if (domain.includes(".")) return domain;
+    } catch {
+      // Ignore malformed provider URLs and try the next candidate.
+    }
+  }
+  return "";
+}
+
+function providerInitials(name: string): string {
+  const words = name
+    .replace(/[^a-zA-Z0-9 ]/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!words.length) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
+
+function ProviderLogo({ provider, size = 30 }: { provider: ProviderSummary | null; size?: number }) {
+  const [failed, setFailed] = useState(false);
+  const domain = provider ? providerDomain(provider) : "";
+  useEffect(() => setFailed(false), [domain]);
+  return (
+    <span className="provider-logo" style={{ width: size, height: size }} title={domain || provider?.name} aria-hidden="true">
+      {domain && !failed ? (
+        <img
+          src={`https://www.google.com/s2/favicons?sz=128&domain=${encodeURIComponent(domain)}`}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span>{provider ? providerInitials(provider.name) : "?"}</span>
+      )}
+    </span>
+  );
 }
 
 function HeaderEditor({ pairs, onChange }: { pairs: HeaderPair[]; onChange: (pairs: HeaderPair[]) => void }) {
@@ -289,13 +375,11 @@ function ModelRow({
 function ProviderCard({
   provider,
   settings,
-  query,
   onSelectModel,
   onProvidersChanged,
 }: {
   provider: ProviderSummary;
   settings: Settings;
-  query: string;
   onSelectModel: (providerId: string, modelId: string) => void;
   onProvidersChanged: () => void;
 }) {
@@ -380,10 +464,10 @@ function ProviderCard({
   };
 
   const filtered = useMemo(() => {
-    const q = (modelQuery || query).toLowerCase().trim();
+    const q = modelQuery.toLowerCase().trim();
     if (!q) return models;
     return models.filter((m) => m.id.toLowerCase().includes(q) || (m.name ?? "").toLowerCase().includes(q));
-  }, [models, modelQuery, query]);
+  }, [models, modelQuery]);
 
   const isSelected = settings.default_provider === provider.id;
   const headerCount = Object.keys(pairsToHeaders(headers)).length;
@@ -394,11 +478,23 @@ function ProviderCard({
   };
 
   return (
-    <div className="section">
-      <div className="section-head" onClick={() => setOpen((v) => !v)}>
-        <IconChevron size={12} className={open ? "rot90" : ""} />
-        <div style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <div className={`section provider-card${open ? " open" : ""}`}>
+      <div
+        className="section-head provider-head"
+        onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setOpen((v) => !v);
+          }
+        }}
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+      >
+        <ProviderLogo provider={provider} size={32} />
+        <div className="provider-head-main">
+          <div className="provider-title-row">
             <span className="provider-name">{provider.name}</span>
             {provider.isCustom && <span className="badge">custom</span>}
             {provider.local && <span className="badge">local</span>}
@@ -411,10 +507,20 @@ function ProviderCard({
           </span>
         </div>
         <span className="model-meta">{provider.modelCount ? `${provider.modelCount} models` : "no models"}</span>
+        <IconChevron size={14} className={`provider-chevron${open ? " rot90" : ""}`} />
       </div>
 
       {open && (
         <div className="section-body">
+          {provider.description && <p className="provider-description">{provider.description}</p>}
+          <div className="provider-links">
+            {provider.docsUrl && (
+              <a className="provider-docs-link" href={provider.docsUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+                Documentation <IconExternal size={12} />
+              </a>
+            )}
+            {provider.isCustom && <span className="provider-domain">{providerDomain(provider) || "custom endpoint"}</span>}
+          </div>
           <div className="row">
             <div className="field">
               <label>Base URL</label>
@@ -532,9 +638,13 @@ function ProviderCard({
   );
 }
 
-export function SettingsModal({ onClose, onChanged }: Props) {
+
+export function SettingsPage({ onChanged }: Props) {
+  const navigate = useNavigate();
   const [providers, setProviders] = useState<ProviderSummary[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [meta, setMeta] = useState<{ datadir: string; defaultWorkspace: string; platform: string } | null>(null);
+  const [tab, setTab] = useState<"models" | "preferences" | "about">("models");
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ name: "", baseUrl: "", apiKey: "" });
@@ -547,12 +657,16 @@ export function SettingsModal({ onClose, onChanged }: Props) {
   const [selectError, setSelectError] = useState<string | null>(null);
   const [effort, setEffort] = useState("default");
   const [customEffort, setCustomEffort] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const reload = async () => {
     const [providersRes, settingsRes] = await Promise.all([api.providers(), api.settings()]);
     setProviders(providersRes.providers);
     setSettings(settingsRes.settings);
-    setEffort(settingsRes.settings.reasoning_effort ?? "default");
+    setMeta({ datadir: settingsRes.datadir, defaultWorkspace: settingsRes.defaultWorkspace, platform: settingsRes.platform });
+    const savedEffort = settingsRes.settings.reasoning_effort ?? "default";
+    setEffort(savedEffort);
+    setCustomEffort(REASONING_PRESETS.includes(savedEffort) ? "" : savedEffort);
     onChanged();
   };
 
@@ -602,8 +716,16 @@ export function SettingsModal({ onClose, onChanged }: Props) {
 
   const saveEffort = async (value: string) => {
     setEffort(value);
-    await api.saveSettings({ reasoning_effort: value === "custom" ? customEffort || "default" : value });
+    const saved = value === "custom" ? customEffort || "default" : value;
+    const res = await api.saveSettings({ reasoning_effort: saved });
+    setSettings((prev) => (prev ? { ...prev, reasoning_effort: res.settings.reasoning_effort } : prev));
     onChanged();
+  };
+
+  const changeWorkspace = async (path: string) => {
+    await api.setDefaultWorkspace(path);
+    setPickerOpen(false);
+    await reload();
   };
 
   const toggleFormHeaders = () => {
@@ -618,134 +740,314 @@ export function SettingsModal({ onClose, onChanged }: Props) {
   }, [providers, query]);
 
   const effortOptions = ["default", "low", "medium", "high", "max", "custom"];
+  const effortIsPreset = REASONING_PRESETS.includes(effort);
+  const activeProvider = providers.find((provider) => provider.id === settings?.default_provider) ?? null;
+  const customCount = providers.filter((provider) => provider.isCustom).length;
 
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-nav">
-          <div className="head">Settings</div>
-          <button className="nav-item active">Models</button>
+    <div className="settings-page">
+      <header className="settings-topbar">
+        <button className="settings-back" onClick={() => navigate(-1)} title="Back">
+          <IconArrowLeft size={15} />
+          <span>Back</span>
+        </button>
+        <div className="settings-heading">
+          <h1>Settings</h1>
+          <p>Manage providers, models, keys, and reasoning.</p>
         </div>
+        <button className="btn primary" onClick={() => navigate(-1)}>
+          Done
+        </button>
+      </header>
 
-        <div className="modal-body">
-          <div className="modal-head">
-            <h2>Models</h2>
-            <div style={{ flex: 1 }} />
-            <button className="btn" onClick={() => setAdding((v) => !v)}>
-              {adding ? "Cancel" : "Add provider"}
-            </button>
-            <button className="icon-btn" onClick={onClose} title="Close">
-              <IconX />
-            </button>
+      <div className="settings-layout">
+        <nav className="settings-nav">
+          <div className="settings-nav-label">Settings</div>
+          <button className={`settings-nav-item${tab === "models" ? " active" : ""}`} onClick={() => setTab("models")}>
+            <IconLayers size={15} />
+            <span>Models</span>
+            <span className="settings-nav-count">{providers.length}</span>
+          </button>
+          <button className={`settings-nav-item${tab === "preferences" ? " active" : ""}`} onClick={() => setTab("preferences")}>
+            <IconSliders size={15} />
+            <span>Preferences</span>
+          </button>
+          <button className={`settings-nav-item${tab === "about" ? " active" : ""}`} onClick={() => setTab("about")}>
+            <IconInfo size={15} />
+            <span>About</span>
+          </button>
+          <div className="settings-nav-foot">
+            <span>Mythgram</span>
+            <span>{providers.length} providers</span>
           </div>
+        </nav>
 
-          <div className="modal-content">
-            <div className="search">
-              <IconSearch />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search providers and models…" />
-            </div>
-
-            {settings && (
-              <div className="row">
-                <div className="field" style={{ maxWidth: 260 }}>
-                  <label>Default reasoning effort</label>
-                  <select value={effort} onChange={(e) => void saveEffort(e.target.value)}>
-                    {effortOptions.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
+        <main className="settings-main">
+          {tab === "models" && (
+            <>
+              <div className="settings-page-head">
+                <div>
+                  <h2>Models &amp; providers</h2>
+                  <p>Connect an OpenAI-compatible API, then choose the model Mythgram should use.</p>
                 </div>
-                {effort === "custom" && (
-                  <div className="field" style={{ maxWidth: 200 }}>
-                    <label>Custom value</label>
-                    <input
-                      value={customEffort}
-                      placeholder="e.g. minimal"
-                      onChange={(e) => setCustomEffort(e.target.value)}
-                      onBlur={() => void saveEffort("custom")}
-                    />
-                  </div>
-                )}
-                <div className="field" style={{ maxWidth: 320 }}>
-                  <label>Active model</label>
-                  <input readOnly value={settings.default_model ?? "none selected"} />
+                <button className="btn" onClick={() => setAdding((value) => !value)}>
+                  {adding ? "Cancel" : "Add provider"}
+                </button>
+              </div>
+
+              <div className="settings-summary">
+                <div className="settings-summary-item">
+                  <span>Providers</span>
+                  <strong>{providers.length}</strong>
+                </div>
+                <div className="settings-summary-item">
+                  <span>Custom</span>
+                  <strong>{customCount}</strong>
+                </div>
+                <div className="settings-summary-item wide">
+                  <span>Active model</span>
+                  <strong title={settings?.default_model ?? undefined}>{settings?.default_model ?? "None selected"}</strong>
                 </div>
               </div>
-            )}
 
-            {selectError && <div className="error-box">{selectError}</div>}
+              <div className="search">
+                <IconSearch />
+                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search providers…" />
+                {query && (
+                  <button className="icon-btn" onClick={() => setQuery("")} title="Clear search">
+                    <IconX size={12} />
+                  </button>
+                )}
+              </div>
 
-            {adding && (
-              <div className="section">
-                <div className="section-head" style={{ cursor: "default" }}>
-                  <span className="provider-name">New OpenAI-compatible provider</span>
-                </div>
-                <div className="section-body">
-                  <div className="row">
-                    <div className="field">
-                      <label>Provider name</label>
-                      <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="My provider" />
+              {selectError && <div className="error-box">{selectError}</div>}
+
+              {adding && (
+                <section className="settings-card">
+                  <div className="settings-card-head">
+                    <div>
+                      <h3>Add provider</h3>
+                      <p>Any OpenAI-compatible endpoint works. Local providers do not require a key.</p>
                     </div>
-                    <div className="field">
-                      <label>Base URL</label>
-                      <input value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} placeholder="https://api.example.com/v1" />
-                    </div>
-                    <div className="field">
-                      <label>API key (optional)</label>
-                      <input type="password" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder="sk-…" />
-                    </div>
-                    <button className="btn primary" disabled={busy} onClick={addProvider}>
-                      {busy ? "Adding…" : "Add & fetch models"}
-                    </button>
                   </div>
+                  <div className="settings-card-body">
+                    <div className="settings-form-grid">
+                      <div className="field">
+                        <label>Provider name</label>
+                        <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="My provider" />
+                      </div>
+                      <div className="field">
+                        <label>Base URL</label>
+                        <input value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} placeholder="https://api.example.com/v1" />
+                      </div>
+                      <div className="field">
+                        <label>API key (optional)</label>
+                        <input type="password" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder="sk-…" />
+                      </div>
+                    </div>
 
-                  <div className="stack">
-                    <div className="spread">
-                      <span className="subhead">Custom headers</span>
-                      <button className="btn" onClick={toggleFormHeaders}>
-                        {showFormHeaders ? "Hide" : formHeaders.length ? `Edit (${formHeaders.length})` : "Add"}
+                    <div className="stack">
+                      <div className="spread">
+                        <span className="subhead">Custom headers</span>
+                        <button className="btn" onClick={toggleFormHeaders}>
+                          {showFormHeaders ? "Hide" : formHeaders.length ? `Edit (${formHeaders.length})` : "Add"}
+                        </button>
+                      </div>
+                      {showFormHeaders && <HeaderEditor pairs={formHeaders} onChange={setFormHeaders} />}
+                      <div className="hint">Optional key-value headers sent on every request to this provider.</div>
+                    </div>
+
+                    <ReasoningEditor
+                      enabled={formReasoning}
+                      effort={formEffort}
+                      onToggle={setFormReasoning}
+                      onEffort={setFormEffort}
+                    />
+
+                    <div className="settings-form-actions">
+                      <button className="btn primary" disabled={busy} onClick={addProvider}>
+                        {busy ? "Adding…" : "Add & fetch models"}
                       </button>
                     </div>
-                    {showFormHeaders && <HeaderEditor pairs={formHeaders} onChange={setFormHeaders} />}
-                  </div>
 
-                  <ReasoningEditor
-                    enabled={formReasoning}
-                    effort={formEffort}
-                    onToggle={setFormReasoning}
-                    onEffort={setFormEffort}
+                    <div className="hint">
+                      Models are fetched automatically from <code>/models</code>. You can also add models manually after creating
+                      the provider.
+                    </div>
+                    {error && <div className="error-box">{error}</div>}
+                  </div>
+                </section>
+              )}
+
+              <div className="provider-list">
+                {filteredProviders.map((provider) => (
+                  <ProviderCard
+                    key={provider.id}
+                    provider={provider}
+                    settings={settings ?? { default_provider: null, default_model: null, default_workspace: null, reasoning_effort: "default", temperature: null, max_tokens: null, pinned_sessions: [] }}
+                    onSelectModel={selectModel}
+                    onProvidersChanged={() => void reload()}
                   />
+                ))}
+              </div>
 
-                  <div className="hint">
-                    Models are fetched automatically from <code>/models</code>. You can also add models manually after creating
-                    the provider. Local providers such as Ollama and LM Studio work without a key.
-                  </div>
-                  {error && <div className="error-box">{error}</div>}
+              {filteredProviders.length === 0 && <div className="empty">No providers match “{query}”.</div>}
+
+              <div className="settings-note">
+                Mythgram talks to any OpenAI-compatible API. Built-in providers: {providers.length - customCount} · custom: {customCount}
+              </div>
+            </>
+          )}
+
+          {tab === "preferences" && (
+            <>
+              <div className="settings-page-head">
+                <div>
+                  <h2>Preferences</h2>
+                  <p>Defaults applied to new chats and requests.</p>
                 </div>
               </div>
-            )}
 
-            {filteredProviders.map((provider) => (
-              <ProviderCard
-                key={provider.id}
-                provider={provider}
-                settings={settings ?? { default_provider: null, default_model: null, default_workspace: null, reasoning_effort: "default", temperature: null, max_tokens: null, pinned_sessions: [] }}
-                query={query}
-                onSelectModel={selectModel}
-                onProvidersChanged={() => void reload()}
-              />
-            ))}
+              <section className="settings-card">
+                <div className="settings-card-head">
+                  <div>
+                    <h3>Active model</h3>
+                    <p>The provider and model used for new chats.</p>
+                  </div>
+                  <button className="btn" onClick={() => setTab("models")}>
+                    Change
+                  </button>
+                </div>
+                <div className="settings-card-body">
+                  <div className="settings-active-model">
+                    <ProviderLogo provider={activeProvider} size={42} />
+                    <div className="settings-active-model-text">
+                      <span className="settings-kicker">{activeProvider?.name ?? "No provider selected"}</span>
+                      <strong>{settings?.default_model ?? "No model selected"}</strong>
+                      <span>{activeProvider?.baseUrl ?? "Choose a provider and model in Models."}</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
 
-            {filteredProviders.length === 0 && <div className="empty">No providers match “{query}”.</div>}
+              <section className="settings-card">
+                <div className="settings-card-head">
+                  <div>
+                    <h3>Reasoning</h3>
+                    <p>Default effort sent to providers that support reasoning controls.</p>
+                  </div>
+                </div>
+                <div className="settings-card-body">
+                  <div className="settings-form-grid">
+                    <div className="field" style={{ maxWidth: 280 }}>
+                      <label>Default reasoning effort</label>
+                      <select value={effortIsPreset ? effort : "custom"} onChange={(e) => void saveEffort(e.target.value)}>
+                        {effortOptions.map((option) => (
+                          <option key={option} value={option}>
+                            {option}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {!effortIsPreset && (
+                      <div className="field" style={{ maxWidth: 280 }}>
+                        <label>Custom value</label>
+                        <input
+                          value={customEffort}
+                          placeholder="e.g. minimal"
+                          onChange={(e) => setCustomEffort(e.target.value)}
+                          onBlur={() => void saveEffort("custom")}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <div className="hint">
+                    Sent as <code>reasoning_effort</code>. “default” inherits the provider setting; when both are default, the
+                    field is omitted. Changes save automatically.
+                  </div>
+                </div>
+              </section>
 
-            <div className="hint">
-              Mythgram talks to any OpenAI-compatible API. Built-in providers: {providers.filter((p) => !p.isCustom).length} · custom: {providers.filter((p) => p.isCustom).length}
-            </div>
+              <section className="settings-card">
+                <div className="settings-card-head">
+                  <div>
+                    <h3>Workspace</h3>
+                    <p>The default folder new chats start in. The agent always uses absolute paths.</p>
+                  </div>
+                  <button className="btn" onClick={() => setPickerOpen(true)}>
+                    Change
+                  </button>
+                </div>
+                <div className="settings-card-body">
+                  <div className="field">
+                    <label>Default workspace</label>
+                    <input readOnly value={settings?.default_workspace ?? ""} placeholder="No workspace selected" />
+                  </div>
+                </div>
+              </section>
+            </>
+          )}
+
+          {tab === "about" && (
+            <>
+              <div className="settings-page-head">
+                <div>
+                  <h2>About</h2>
+                  <p>Runtime details and where Mythgram keeps its data.</p>
+                </div>
+              </div>
+
+              <section className="settings-card">
+                <div className="settings-card-head">
+                  <div>
+                    <h3>Runtime</h3>
+                    <p>Local-first: the agent runs on this machine and acts on your real filesystem.</p>
+                  </div>
+                </div>
+                <div className="settings-card-body">
+                  <dl className="settings-meta">
+                    <div>
+                      <dt>Data directory</dt>
+                      <dd>{meta?.datadir ?? "—"}</dd>
+                    </div>
+                    <div>
+                      <dt>Default workspace</dt>
+                      <dd>{meta?.defaultWorkspace ?? "—"}</dd>
+                    </div>
+                    <div>
+                      <dt>Platform</dt>
+                      <dd>{meta?.platform ?? "—"}</dd>
+                    </div>
+                    <div>
+                      <dt>Providers</dt>
+                      <dd>
+                        {providers.length} total · {customCount} custom
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              </section>
+
+              <div className="settings-note">
+                Mythgram talks to any OpenAI-compatible API. Keys and provider settings stay in the local database.
+              </div>
+            </>
+          )}
+        </main>
+      </div>
+
+      {pickerOpen && settings && (
+        <div className="picker-overlay" onClick={() => setPickerOpen(false)}>
+          <div className="picker-shell" onClick={(e) => e.stopPropagation()}>
+            <WorkspacePicker
+              current={settings.default_workspace ?? ""}
+              onPick={(path) => void changeWorkspace(path)}
+              onClose={() => setPickerOpen(false)}
+            />
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
+

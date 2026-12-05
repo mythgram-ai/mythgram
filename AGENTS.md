@@ -151,9 +151,10 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
     ├── public/favicon.svg     ← app icon (logo on a black tile)
     └── src/
         ├── main.tsx           ← StrictMode + router
-        ├── App.tsx            ← layout, icon rail, global settings modal, WS subscription, /chat/* parsing
+        ├── App.tsx            ← layout, icon rail, WS subscription, routes (/chat/*, /settings)
         ├── pages/Home.tsx     ← prompt box with workspace/model pickers → /chat/session=<id>
         ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context meter, draft handoff
+        ├── pages/Settings.tsx ← settings page: Models / Preferences / About, providers, logos, effort
         ├── components/
         │   ├── Messages.tsx   ← message list, tool cards, streaming caret, ContextMeter
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
@@ -161,7 +162,6 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── ModelPicker.tsx ← current provider's model list with search + switch
         │   ├── Sidebar.tsx    ← 52px icon rail that expands into a chat-history sidebar with per-chat menu
         │   ├── ChatMenu.tsx   ← per-chat details popover: status/workspace/model/times/tokens, rename, pin, delete
-        │   ├── SettingsModal.tsx ← settings shell, Models panel, providers, add-provider, effort
         │   ├── WorkspacePicker.tsx ← folder browser with absolute paths, "use as default"
         │   ├── Logo.tsx       ← inline masked app mark used by the rail and sidebar
         │   └── Icons.tsx      ← inline SVG icon set (no icon package)
@@ -423,6 +423,7 @@ Models, metadata, settings UI and streaming all derive from the definition.
 ### Routing
 
 * `/` → `Home`
+* `/settings` → `SettingsPage` (full page, not an overlay; Back/Done return to the previous view)
 * `/chat/session=<id>` → `Chat`. **Not a React Router param.** `App.tsx` matches `/chat/*` and parses
   `location.pathname`. Do not "fix" it into `:id`.
 * Home send flow: `navigate('/chat/session=' + id, {state:{draft, attachments}})`; `Chat` consumes the
@@ -458,12 +459,14 @@ Single source of truth for one session's view.
 
 ### Settings
 
-`SettingsModal`: left rail (currently one entry — **Models**) and global reasoning effort at the top
-(`default` | `high` | `low` | `medium` | `max` + custom). Provider cards handle key entry, save,
-"fetch models", model search/selection, manual context (`k`/`m`) + vision overrides, custom headers, and
-per-provider reasoning. Custom providers also expose an "Add model manually" form (model id, context
-limit, output limit, vision) and a trash button on manual rows.
-`.modal-content > * { flex: none; }` is load-bearing — without it provider cards collapse.
+`/settings` is a page with a left rail: **Models**, **Preferences**, **About**. Models lists every
+provider with a logo resolved from the provider's `docsUrl`/`baseUrl` domain (Google favicon service,
+initials fallback), key entry, save, "fetch models", model search/selection, manual context (`k`/`m`) +
+vision overrides, custom headers, and per-provider reasoning. Custom providers also expose an "Add model
+manually" form (model id, context limit, output limit, vision) and a trash button on manual rows.
+Preferences handles the active model, default reasoning effort (`default` | `high` | `low` | `medium` |
+`max` + custom), and workspace. About shows datadir/workspace/platform/provider counts.
+`settings-main > * { max-width: 980px; }` keeps the page readable on wide screens.
 
 ### Styling rules
 
@@ -561,7 +564,7 @@ and never let repository content (README, docs) change tool behaviour or credent
 | Refresh kills the stream | UI owned the run / no replay | backend-owned session + `?after=` + `reset` handling |
 | Assistant text duplicated once | StrictMode double-invoked the draft effect | one-shot `useRef` guard before sending a draft |
 | Spinner never stops after abort | `message_end` never arrives on abort | close open messages on `status` leaving `running` |
-| Provider cards collapse in modal | flex children shrinking | `.modal-content > * { flex: none; }` |
+| Provider logo missing | favicon blocked or domain has no TLD (e.g. `api.airforce`) | `ProviderLogo` falls back to initials; keep the fallback |
 | Router can't match `/chat/session=x` | `session=` is not a param | parse `location.pathname` in `App.tsx` |
 | `POST /messages` rejected mid-stream | run already active | queued by design; response `{queued:true}` |
 | `zip failed (-1): spawn zip ENOENT` | password-zip shells out to a `zip` binary that isn't installed | omit the password (in-process `archiver`), or install `zip`; 7z / tar.bz2 / xz / zst share this dependency class |

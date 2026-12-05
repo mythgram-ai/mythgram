@@ -205,7 +205,12 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
         <button className="rail-btn" data-label="Open sidebar" aria-label="Open sidebar" onClick={() => setOpen(true)}>
           <IconSidebar size={16} />
         </button>
-        <button className="rail-btn" data-label="Settings" aria-label="Settings" onClick={openSettings}>
+        <button
+          className={`rail-btn${location.pathname === "/settings" ? " active" : ""}`}
+          data-label="Settings"
+          aria-label="Settings"
+          onClick={openSettings}
+        >
           <IconSettings size={16} />
         </button>
       </div>
@@ -248,7 +253,7 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
           <button className="sidebar-action" onClick={() => setOpen(false)}>
             <IconSidebar size={16} /> Collapse sidebar
           </button>
-          <button className="sidebar-action" onClick={openSettings}>
+          <button className={`sidebar-action${location.pathname === "/settings" ? " active" : ""}`} onClick={openSettings}>
             <IconSettings size={16} /> Settings
           </button>
         </div>

@@ -141,3 +141,39 @@ export const IconPin = ({ size = 14, className }: IconProps) => (
     <path d="M12 14v6" />
   </svg>
 );
+
+export const IconArrowLeft = ({ size = 14, className }: IconProps) => (
+  <svg {...base(size)} className={className}>
+    <path d="M19 12H5M11 18l-6-6 6-6" />
+  </svg>
+);
+
+export const IconLayers = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="m12 3 9 5-9 5-9-5z" />
+    <path d="m3 12 9 5 9-5" />
+    <path d="m3 16 9 5 9-5" />
+  </svg>
+);
+
+export const IconSliders = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+    <circle cx="16" cy="7" r="2" />
+    <circle cx="8" cy="17" r="2" />
+  </svg>
+);
+
+export const IconInfo = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5M12 8h.01" />
+  </svg>
+);
+
+export const IconExternal = ({ size = 13 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M14 4h6v6M20 4l-9 9" />
+    <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+  </svg>
+);

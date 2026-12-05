@@ -4,9 +4,9 @@ import { api } from "./lib/api.ts";
 import { connectGlobal, type GlobalWsEvent } from "./lib/ws.ts";
 import type { SessionSummary, SettingsResponse } from "./lib/types.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
-import { SettingsModal } from "./components/SettingsModal.tsx";
 import { Home } from "./pages/Home.tsx";
 import { Chat } from "./pages/Chat.tsx";
+import { SettingsPage } from "./pages/Settings.tsx";
 
 function ChatRoute(props: Omit<React.ComponentProps<typeof Chat>, "id">) {
   const location = useLocation();
@@ -19,7 +19,6 @@ function ChatRoute(props: Omit<React.ComponentProps<typeof Chat>, "id">) {
 function Shell() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [settings, setSettings] = useState<SettingsResponse | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const navigate = useNavigate();
 
   const refreshSessions = useCallback(() => {
@@ -66,7 +65,6 @@ function Shell() {
         event.preventDefault();
         navigate("/");
       }
-      if (event.key === "Escape") setSettingsOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -78,7 +76,7 @@ function Shell() {
         sessions={sessions}
         settings={settings}
         onNewChat={() => navigate("/")}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => navigate("/settings")}
         refreshSessions={refreshSessions}
         refreshSettings={refreshSettings}
       />
@@ -86,24 +84,25 @@ function Shell() {
       <Routes>
         <Route
           path="/"
-          element={<Home settings={settings} onOpenSettings={() => setSettingsOpen(true)} refreshSessions={refreshSessions} refreshSettings={refreshSettings} />}
+          element={<Home settings={settings} onOpenSettings={() => navigate("/settings")} refreshSessions={refreshSessions} refreshSettings={refreshSettings} />}
+        />
+        <Route
+          path="/settings"
+          element={
+            <SettingsPage
+              onChanged={() => {
+                refreshSettings();
+                refreshSessions();
+              }}
+            />
+          }
         />
         <Route
           path="/chat/*"
-          element={<ChatRoute settings={settings} onOpenSettings={() => setSettingsOpen(true)} refreshSessions={refreshSessions} refreshSettings={refreshSettings} />}
+          element={<ChatRoute settings={settings} onOpenSettings={() => navigate("/settings")} refreshSessions={refreshSessions} refreshSettings={refreshSettings} />}
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-
-      {settingsOpen && (
-        <SettingsModal
-          onClose={() => setSettingsOpen(false)}
-          onChanged={() => {
-            refreshSettings();
-            refreshSessions();
-          }}
-        />
-      )}
     </div>
   );
 }
