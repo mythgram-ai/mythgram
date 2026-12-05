@@ -158,7 +158,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context meter, draft handoff
         ├── pages/Settings.tsx ← settings page: Models / Preferences / About, providers, logos, effort
         ├── components/
-        │   ├── Messages.tsx   ← turn-grouped messages, Mythgram brand, Working indicator, tool cards, ContextMeter
+        │   ├── Messages.tsx   ← turn-grouped messages, Mythgram brand, Working indicator, inline tool rows, ContextMeter
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
         │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop
         │   ├── ModelPicker.tsx ← current provider's model list with search + switch
@@ -455,9 +455,14 @@ Single source of truth for one session's view.
 ### Rendering
 
 * `Messages.tsx` — one Mythgram brand per user turn (consecutive assistant messages are grouped), assistant
-  content, tool cards (name, args, status, output, duration), error text, and one animated Working
-  indicator while the turn is active: a small fast-rotating blue/cyan mesh orb with a cyan pulse ring,
-  white flash, and metallic text shine. No per-tool branding, spinner, dots, or streaming caret.
+  content, inline tool rows, error text, and one animated Working indicator while the turn is active: a
+  small fast-rotating blue/cyan mesh orb with a cyan pulse ring, white flash, and metallic text shine. No
+  per-tool branding, spinner, dots, or streaming caret.
+* Tool calls are inline disclosures, never cards: leading tool glyph → monospace tool name → target
+  (basename only, truncated with the full value in `title`) → optional diff/count metric. Opening replaces
+  the leading glyph with a chevron and reveals a quiet left-rail detail with arguments/output. Running rows
+  use the same text shine as `Thought`; completed rows are static. File glyphs come from
+  `file-icons-js`; never render absolute paths in the collapsed row.
 * Reasoning is an inline disclosure (`Thought`), not `<details>` or a card: brain icon when closed,
   chevron when open, live duration (`Thought for 3s` → `Thought for 1m 3s`), auto-open on the first
   reasoning delta, auto-close when reasoning ends, and an animated text shine only while reasoning is

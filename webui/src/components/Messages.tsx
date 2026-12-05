@@ -1,8 +1,30 @@
-import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { getClass } from "file-icons-js";
 import type { MessageView, ToolCallView } from "../lib/types.ts";
 import { formatTokens } from "../lib/api.ts";
 import { Markdown } from "./Markdown.tsx";
-import { IconBrain, IconChevron, IconChevronDown, IconTool } from "./Icons.tsx";
+import {
+  IconArchive,
+  IconArchiveOpen,
+  IconBraces,
+  IconBrain,
+  IconChevronDown,
+  IconFile,
+  IconFilePen,
+  IconFilePlus,
+  IconFileSearch,
+  IconFolder,
+  IconFolderTree,
+  IconGlob,
+  IconImage,
+  IconList,
+  IconPatch,
+  IconQr,
+  IconScanText,
+  IconTerminal,
+  IconTextSearch,
+  IconTool,
+} from "./Icons.tsx";
 import { Logo } from "./Logo.tsx";
 
 function prettyArgs(args: string): string {
@@ -18,39 +40,253 @@ function prettyArgs(args: string): string {
   }
 }
 
+type ToolArgs = Record<string, unknown>;
+
+function parseToolArgs(raw: string): ToolArgs {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as ToolArgs) : {};
+  } catch {
+    return {};
+  }
+}
+
+function stringArg(args: ToolArgs, key: string): string {
+  const value = args[key];
+  return typeof value === "string" ? value : "";
+}
+
+function basenameLike(value: string): string {
+  const clean = value.replace(/[?#].*$/, "").replace(/[\\/]+$/, "");
+  const parts = clean.split(/[\\/]/);
+  return parts[parts.length - 1] || value;
+}
+
+function truncate(value: string, max: number): string {
+  return value.length > max ? `${value.slice(0, Math.max(0, max - 1))}…` : value;
+}
+
+function truncateFilename(name: string, max = 34): string {
+  if (name.length <= max) return name;
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 && name.length - dot <= 8 ? name.slice(dot) : "";
+  const head = max - ext.length - 1;
+  return head > 2 ? `${name.slice(0, head)}…${ext}` : `${name.slice(0, max - 1)}…`;
+}
+
+function lineCount(value: string): number {
+  return value === "" ? 0 : value.split("\n").length;
+}
+
+function fileReadLines(call: ToolCallView): number | null {
+  const match = /first_line=(\d+)\s+last_line=(\d+)/.exec(call.output ?? "");
+  if (!match) return null;
+  const first = Number(match[1]);
+  const last = Number(match[2]);
+  return first > 0 ? last - first + 1 : 0;
+}
+
+function replaceOccurrences(output: string | undefined): number {
+  const match = /Replaced\s+(\d+)\s+occurrence/i.exec(output ?? "");
+  return match ? Number(match[1]) : 1;
+}
+
+function ToolGlyph({ name, size = 14 }: { name: string; size?: number }) {
+  switch (name) {
+    case "file_write":
+      return <IconFilePlus size={size} />;
+    case "file_read":
+      return <IconFileSearch size={size} />;
+    case "file_list":
+      return <IconList size={size} />;
+    case "shall_tool":
+      return <IconTerminal size={size} />;
+    case "read_directory":
+      return <IconFolderTree size={size} />;
+    case "str_replace":
+      return <IconFilePen size={size} />;
+    case "read_image":
+      return <IconImage size={size} />;
+    case "fetch_text_from_image":
+      return <IconScanText size={size} />;
+    case "scan_qr_code":
+      return <IconQr size={size} />;
+    case "glob":
+      return <IconGlob size={size} />;
+    case "grep":
+      return <IconTextSearch size={size} />;
+    case "astgrep":
+      return <IconBraces size={size} />;
+    case "archive_files":
+      return <IconArchive size={size} />;
+    case "extract_archive":
+      return <IconArchiveOpen size={size} />;
+    case "apply_patch":
+      return <IconPatch size={size} />;
+    default:
+      return <IconTool size={size} />;
+  }
+}
+
+function FileTarget({ name }: { name: string }) {
+  const iconClass = getClass(name);
+  return (
+    <span className="tool-target">
+      {iconClass ? (
+        <i className={`icon ${iconClass} tool-file-glyph`} aria-hidden="true" />
+      ) : (
+        <span className="tool-file-glyph" aria-hidden="true">
+          <IconFile size={14} />
+        </span>
+      )}
+      <span className="tool-value tool-shine" title={name}>
+        {truncateFilename(name)}
+      </span>
+    </span>
+  );
+}
+
+function FolderTarget({ name }: { name: string }) {
+  return (
+    <span className="tool-target">
+      <span className="tool-file-glyph tool-folder-glyph" aria-hidden="true">
+        <IconFolder size={14} />
+      </span>
+      <span className="tool-value tool-shine" title={name}>
+        {truncate(name, 36)}
+      </span>
+    </span>
+  );
+}
+
+function ValueTarget({ value, mono = false, max = 36 }: { value: string; mono?: boolean; max?: number }) {
+  return (
+    <span className="tool-target">
+      <span className={`tool-value tool-shine${mono ? " tool-mono" : ""}`} title={value}>
+        {truncate(value, max)}
+      </span>
+    </span>
+  );
+}
+
+function toolPresentation(call: ToolCallView): { target: ReactNode; metric: ReactNode } {
+  const args = parseToolArgs(call.args);
+  const ok = call.status === "done";
+  const filePath = stringArg(args, "file_path");
+
+  switch (call.name) {
+    case "file_write": {
+      const lines = lineCount(stringArg(args, "content"));
+      return {
+        target: filePath ? <FileTarget name={basenameLike(filePath)} /> : null,
+        metric: ok ? <span className="tool-add">+{lines}</span> : null,
+      };
+    }
+    case "file_read": {
+      const lines = fileReadLines(call);
+      return {
+        target: filePath ? <FileTarget name={basenameLike(filePath)} /> : null,
+        metric: ok && lines != null ? <span className="tool-lines">{lines} line{lines === 1 ? "" : "s"}</span> : null,
+      };
+    }
+    case "file_list": {
+      const folder = stringArg(args, "path");
+      return { target: folder ? <FolderTarget name={basenameLike(folder)} /> : null, metric: null };
+    }
+    case "shall_tool": {
+      const command = stringArg(args, "command");
+      return { target: command ? <ValueTarget value={command} mono max={20} /> : null, metric: null };
+    }
+    case "read_directory": {
+      const folder = stringArg(args, "directory_path");
+      return { target: folder ? <FolderTarget name={basenameLike(folder)} /> : null, metric: null };
+    }
+    case "str_replace": {
+      const occurrences = ok ? replaceOccurrences(call.output) : 1;
+      const removed = lineCount(stringArg(args, "old_string")) * occurrences;
+      const added = lineCount(stringArg(args, "new_string")) * occurrences;
+      return {
+        target: filePath ? <FileTarget name={basenameLike(filePath)} /> : null,
+        metric: ok ? (
+          <>
+            <span className="tool-del">-{removed}</span>
+            <span className="tool-add">+{added}</span>
+          </>
+        ) : null,
+      };
+    }
+    case "read_image": {
+      const file = stringArg(args, "file_path");
+      return { target: file ? <FileTarget name={basenameLike(file)} /> : null, metric: null };
+    }
+    case "fetch_text_from_image": {
+      const file = stringArg(args, "image_source");
+      return { target: file ? <FileTarget name={basenameLike(file)} /> : null, metric: null };
+    }
+    case "scan_qr_code": {
+      const file = stringArg(args, "image_path");
+      return { target: file ? <FileTarget name={basenameLike(file)} /> : null, metric: null };
+    }
+    case "glob":
+    case "grep":
+    case "astgrep": {
+      const pattern = stringArg(args, "pattern");
+      return { target: pattern ? <ValueTarget value={pattern} mono /> : null, metric: null };
+    }
+    default:
+      return { target: null, metric: null };
+  }
+}
+
 const ToolCall = memo(function ToolCall({ call }: { call: ToolCallView }) {
   const [open, setOpen] = useState(false);
+  const bodyId = useId();
   const running = call.status === "running";
-  const summary = useMemo(() => prettyArgs(call.args).split("\n")[0] ?? "", [call.args]);
+  const { target, metric } = useMemo(() => toolPresentation(call), [call]);
+  const args = useMemo(() => prettyArgs(call.args), [call.args]);
 
   return (
-    <div className="tool">
-      <button className="tool-head" onClick={() => setOpen((v) => !v)}>
-        <IconTool size={13} />
-        <span className="tool-name">{call.name}</span>
-        {!open && <span style={{ color: "#4a4a4a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "46%" }}>{summary}</span>}
-        <span className="tool-meta">
-          {running && <span className="tool-running">running</span>}
-          {call.status === "error" && <span style={{ color: "#ff5f56" }}>failed</span>}
-          {call.durationMs ? <span>{call.durationMs < 1000 ? `${call.durationMs}ms` : `${(call.durationMs / 1000).toFixed(1)}s`}</span> : null}
-          <IconChevron size={12} className={open ? "rot90" : ""} />
+    <div className={`tool${open ? " open" : ""}${running ? " active" : ""}${call.status === "error" ? " error" : ""}`}>
+      <button
+        type="button"
+        className="tool-line"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-controls={bodyId}
+        title={open ? "Hide details" : "Show details"}
+      >
+        <span className="tool-leading" aria-hidden="true">
+          {open ? <IconChevronDown size={14} /> : <ToolGlyph name={call.name} />}
+        </span>
+        <span className="tool-name tool-shine">{call.name}</span>
+        {target}
+        <span className="tool-metrics">
+          {metric}
+          {call.status === "error" && <span className="tool-failed">failed</span>}
         </span>
       </button>
       {open && (
-        <div className="tool-body">
-          <div className="label">Arguments</div>
-          <pre>{prettyArgs(call.args) || "—"}</pre>
+        <div className="tool-detail" id={bodyId}>
+          <div className="tool-detail-meta">
+            <span>{running ? "Running" : call.status === "error" ? "Failed" : "Completed"}</span>
+            {call.durationMs != null && <span>{formatDuration(call.durationMs)}</span>}
+          </div>
+          <div className="tool-detail-section">
+            <div className="tool-detail-label">Arguments</div>
+            <pre>{args || "—"}</pre>
+          </div>
           {call.output !== undefined && (
-            <>
-              <div className="label">Output</div>
-              <pre style={call.status === "error" ? { color: "#ffb3ae" } : undefined}>{call.output || "—"}</pre>
-            </>
+            <div className="tool-detail-section">
+              <div className="tool-detail-label">Output</div>
+              <pre className={call.status === "error" ? "tool-output-error" : undefined}>{call.output || "—"}</pre>
+            </div>
           )}
         </div>
       )}
     </div>
   );
 });
+
 
 const UserMessage = memo(function UserMessage({ message }: { message: MessageView }) {
   return (
@@ -69,7 +305,7 @@ const UserMessage = memo(function UserMessage({ message }: { message: MessageVie
   );
 });
 
-function formatThoughtDuration(ms: number): string {
+function formatDuration(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
   if (seconds < 1) return "<1s";
   if (seconds < 60) return `${seconds}s`;
@@ -107,7 +343,7 @@ const Thought = memo(function Thought({ message }: { message: MessageView }) {
 
   const start = message.reasoningStartedAt;
   const end = message.reasoningEndedAt ?? (active ? now : null);
-  const duration = start != null && end != null ? formatThoughtDuration(end - start) : null;
+  const duration = start != null && end != null ? formatDuration(end - start) : null;
   const label = "Thought";
 
   return (

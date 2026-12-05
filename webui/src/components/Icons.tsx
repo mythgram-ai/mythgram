@@ -138,6 +138,124 @@ export const IconTool = ({ size = 14 }: IconProps) => (
   </svg>
 );
 
+export const IconFile = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5" />
+  </svg>
+);
+
+export const IconFilePlus = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5M12 12v6M9 15h6" />
+  </svg>
+);
+
+export const IconFileSearch = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5" />
+    <path d="M14 3v5h5" />
+    <circle cx="16" cy="16" r="3" />
+    <path d="m18.5 18.5 2 2" />
+  </svg>
+);
+
+export const IconFilePen = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4" />
+    <path d="M14 3v5h5M13 20l6.5-6.5a1.9 1.9 0 0 0-2.7-2.7L10 17.5V20z" />
+  </svg>
+);
+
+export const IconList = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M9 6h11M9 12h11M9 18h11" />
+    <path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+  </svg>
+);
+
+export const IconTerminal = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="m7 9 3 3-3 3M13 15h4" />
+  </svg>
+);
+
+export const IconFolderTree = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2c.7 0 1.3.3 1.8.8l.9 1h6.1A2.5 2.5 0 0 1 20 9.3v7.2A2.5 2.5 0 0 1 17.5 19h-12A2.5 2.5 0 0 1 3 16.5z" />
+    <path d="M8 10v3h4v3M12 13h4" />
+  </svg>
+);
+
+export const IconImage = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <circle cx="8.5" cy="9.5" r="1.5" />
+    <path d="m4 17 5-5 4 4 3-3 4 4" />
+  </svg>
+);
+
+export const IconScanText = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+    <path d="M8 9h8M8 12h8M8 15h5" />
+  </svg>
+);
+
+export const IconQr = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <rect x="3" y="3" width="6" height="6" rx="1" />
+    <rect x="15" y="3" width="6" height="6" rx="1" />
+    <rect x="3" y="15" width="6" height="6" rx="1" />
+    <path d="M15 15h2v2h-2zM19 15h2M15 19h2M19 19h2v2h-2z" />
+  </svg>
+);
+
+export const IconGlob = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9" />
+    <circle cx="12" cy="12" r="2.2" />
+  </svg>
+);
+
+export const IconTextSearch = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M4 6h7M4 10h5M4 14h4" />
+    <circle cx="15" cy="14" r="4" />
+    <path d="m18 17 3 3" />
+  </svg>
+);
+
+export const IconBraces = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M8 4H7a3 3 0 0 0-3 3v2a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a3 3 0 0 0 3 3h1" />
+    <path d="M16 4h1a3 3 0 0 1 3 3v2a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a3 3 0 0 1-3 3h-1" />
+  </svg>
+);
+
+export const IconArchive = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M4 7h16v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+    <path d="M3 4h18v3H3zM10 12h4" />
+  </svg>
+);
+
+export const IconArchiveOpen = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M4 10h16v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+    <path d="M3 7h18v3H3zM12 13v5M9.5 15.5 12 13l2.5 2.5" />
+  </svg>
+);
+
+export const IconPatch = ({ size = 14 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M9.5 3.5a3 3 0 0 1 4.2 0l6.8 6.8a3 3 0 0 1 0 4.2l-2.5 2.5a3 3 0 0 1-4.2 0L7 10.2a3 3 0 0 1 0-4.2z" />
+    <path d="m7.5 12.5 5-5M11 16l5-5" />
+  </svg>
+);
+
 export const IconTrash = ({ size = 14 }: IconProps) => (
   <svg {...base(size)}>
     <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
