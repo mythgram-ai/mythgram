@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api.ts";
 import type { Attachment, SettingsResponse } from "../lib/types.ts";
 import { PromptBox } from "../components/PromptBox.tsx";
-import { IconSettings } from "../components/Icons.tsx";
 
 interface Props {
   settings: SettingsResponse | null;
@@ -50,9 +49,6 @@ export function Home({ settings, onOpenSettings, refreshSessions, refreshSetting
 
   return (
     <div className="home">
-      <button className="icon-btn home-settings" onClick={onOpenSettings} title="Settings">
-        <IconSettings size={16} />
-      </button>
       <div className="home-inner">
         <div className="hero">
           <h1>What should Mythgram do?</h1>

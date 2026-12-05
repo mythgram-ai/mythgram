@@ -49,7 +49,7 @@ export function PromptBox({
     const el = textarea.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 320)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
   }, [value]);
 
   useEffect(() => {
@@ -105,7 +105,7 @@ export function PromptBox({
       <textarea
         ref={textarea}
         value={value}
-        placeholder={placeholder ?? "Ask Mythgram to build, fix, read, search or run something…"}
+        placeholder={placeholder ?? "Give the agent a task…"}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) {
@@ -155,15 +155,17 @@ export function PromptBox({
       </div>
 
       {pickerOpen && (
-        <div style={{ position: "absolute", left: 10, bottom: 52 }} onClick={(e) => e.stopPropagation()}>
-          <WorkspacePicker
-            current={workspace}
-            onPick={(path) => {
-              onWorkspaceChange(path);
-              setPickerOpen(false);
-            }}
-            onClose={() => setPickerOpen(false)}
-          />
+        <div className="picker-overlay" onClick={() => setPickerOpen(false)}>
+          <div className="picker-shell" onClick={(e) => e.stopPropagation()}>
+            <WorkspacePicker
+              current={workspace}
+              onPick={(path) => {
+                onWorkspaceChange(path);
+                setPickerOpen(false);
+              }}
+              onClose={() => setPickerOpen(false)}
+            />
+          </div>
         </div>
       )}
 

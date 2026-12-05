@@ -51,6 +51,12 @@ export const IconSettings = ({ size = 16 }: IconProps) => (
   </svg>
 );
 
+export const IconHome = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+  </svg>
+);
+
 export const IconChat = ({ size = 16 }: IconProps) => (
   <svg {...base(size)}>
     <path d="M20 15a2.5 2.5 0 0 1-2.5 2.5H8l-4 3.5V6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5z" />

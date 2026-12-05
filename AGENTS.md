@@ -150,14 +150,14 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
     ├── index.html
     └── src/
         ├── main.tsx           ← StrictMode + router
-        ├── App.tsx            ← layout, sidebar, global settings modal, WS subscription, /chat/* parsing
+        ├── App.tsx            ← layout, icon rail, global settings modal, WS subscription, /chat/* parsing
         ├── pages/Home.tsx     ← prompt box, workspace/model chips, suggestions → /chat/session=<id>
         ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context meter, draft handoff
         ├── components/
         │   ├── Messages.tsx   ← message list, tool cards, streaming caret, ContextMeter
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
         │   ├── PromptBox.tsx  ← composer: textarea, attachments, workspace picker, send/stop
-        │   ├── Sidebar.tsx    ← nav rail + chat history
+        │   ├── Sidebar.tsx    ← 52px icon rail + chats popover (session history)
         │   ├── SettingsModal.tsx ← settings shell, Models panel, providers, add-provider, effort
         │   ├── WorkspacePicker.tsx ← folder browser with absolute paths, "use as default"
         │   └── Icons.tsx      ← inline SVG icon set (no icon package)
@@ -461,9 +461,13 @@ limit, output limit, vision) and a trash button on manual rows.
 
 ### Styling rules
 
-`styles.css` only, CSS variables (`--bg`, `--panel`, `--panel-2`, `--border`, `--text`, `--muted`,
-`--accent`, …). Palette: background `#000`, prompt box `#121212`, panels `#0a0a0a` / `#191919`,
-primary button `#ededed`. **No gradients, no glow, no neon.** Subtle borders, tight radii, small type.
+`styles.css` only, CSS variables (`--bg`, `--surface`, `--surface-2`, `--surface-3`, `--line`,
+`--line-strong`, `--fg`, `--muted`, `--faint`, `--hover`, `--active`, `--btn`, …). Palette: background
+`#000`, prompt/message surface `#121212`, panels `#0a0a0a` / `#101010`, borders `#1f1f1f` / `#2a2a2a`,
+primary button `#ededed`, muted text `#a1a1a1`, faint text `#808080`. Type is Geist (loaded in
+`index.html`, with system fallbacks). **No gradients, no glow, no neon.** Subtle borders, tight radii,
+small type. The shell is a 52px icon rail; chat history lives in a fixed chats popover (`Sidebar.tsx`),
+and the workspace picker is a centered overlay (`.picker-overlay` / `.picker-shell`).
 
 ---
 

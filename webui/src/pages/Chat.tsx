@@ -5,7 +5,7 @@ import { SessionStream } from "../lib/stream.ts";
 import type { Attachment, SettingsResponse } from "../lib/types.ts";
 import { ContextMeter, MessageList } from "../components/Messages.tsx";
 import { PromptBox } from "../components/PromptBox.tsx";
-import { IconSettings, IconStop } from "../components/Icons.tsx";
+import { IconStop } from "../components/Icons.tsx";
 
 interface Props {
   id: string;
@@ -105,9 +105,6 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
         )}
         <button className="chip" onClick={onOpenSettings} title="Change model">
           {settings?.settings.default_model ?? "Select model"}
-        </button>
-        <button className="icon-btn" onClick={onOpenSettings} title="Settings">
-          <IconSettings size={16} />
         </button>
       </div>
 
