@@ -14,6 +14,7 @@ import { settingsRouter } from "./routes/settings.ts";
 import { fsRouter } from "./routes/fs.ts";
 import { uploadsRouter } from "./routes/uploads.ts";
 import { modelsRouter } from "./routes/models.ts";
+import { searchRouter } from "./routes/search.ts";
 import { createLogger } from "../util/logger.ts";
 
 const log = createLogger("server");
@@ -61,6 +62,7 @@ async function main() {
   app.use("/api/fs", fsRouter);
   app.use("/api/uploads", uploadsRouter);
   app.use("/api/models", modelsRouter);
+  app.use("/api/search", searchRouter);
 
   const webuiDist = join(datadir.root, "webui", "dist");
   if (existsSync(join(webuiDist, "index.html"))) {

@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, formatPrice, formatTokens } from "../lib/api.ts";
-import type { ModelInfo, ProviderSummary, Settings } from "../lib/types.ts";
+import type { ExportPayload, ModelInfo, ProviderSummary, Settings } from "../lib/types.ts";
 import {
   ArrowLeft,
   Check,
   ChevronRight,
+  Database,
   ExternalLink,
+  FileJson,
   Info,
   Layers,
   Plus,
@@ -14,6 +16,7 @@ import {
   Search,
   SlidersHorizontal,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { WorkspacePicker } from "../components/WorkspacePicker.tsx";
@@ -573,7 +576,7 @@ export function SettingsPage({ onChanged }: Props) {
   const [providers, setProviders] = useState<ProviderSummary[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [meta, setMeta] = useState<{ datadir: string; defaultWorkspace: string; platform: string } | null>(null);
-  const [tab, setTab] = useState<"models" | "preferences" | "about">("models");
+  const [tab, setTab] = useState<"models" | "preferences" | "data" | "about">("models");
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ name: "", baseUrl: "", apiKey: "" });
@@ -587,6 +590,10 @@ export function SettingsPage({ onChanged }: Props) {
   const [effort, setEffort] = useState("default");
   const [customEffort, setCustomEffort] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [imported, setImported] = useState<{ id: string; title: string } | null>(null);
+  const importRef = useRef<HTMLInputElement>(null);
 
   const reload = async () => {
     const [providersRes, settingsRes] = await Promise.all([api.providers(), api.settings()]);
@@ -662,6 +669,27 @@ export function SettingsPage({ onChanged }: Props) {
     setShowFormHeaders(!showFormHeaders);
   };
 
+  const importChat = async (file: File) => {
+    setImportBusy(true);
+    setImportError(null);
+    setImported(null);
+    try {
+      const text = await file.text();
+      const payload = JSON.parse(text) as ExportPayload;
+      if (!payload || typeof payload !== "object" || !Array.isArray(payload.events) || !payload.session) {
+        throw new Error("This file is not a Mythgram chat export.");
+      }
+      const res = await api.importSession(payload);
+      setImported({ id: res.session.id, title: res.session.title });
+      await reload();
+    } catch (err) {
+      setImportError((err as Error).message);
+    } finally {
+      setImportBusy(false);
+      if (importRef.current) importRef.current.value = "";
+    }
+  };
+
   const filteredProviders = useMemo(() => {
     const q = query.toLowerCase().trim();
     if (!q) return providers;
@@ -700,6 +728,10 @@ export function SettingsPage({ onChanged }: Props) {
           <button className={`settings-nav-item${tab === "preferences" ? " active" : ""}`} onClick={() => setTab("preferences")}>
             <SlidersHorizontal size={17} />
             <span>Preferences</span>
+          </button>
+          <button className={`settings-nav-item${tab === "data" ? " active" : ""}`} onClick={() => setTab("data")}>
+            <Database size={17} />
+            <span>Data</span>
           </button>
           <button className={`settings-nav-item${tab === "about" ? " active" : ""}`} onClick={() => setTab("about")}>
             <Info size={17} />
@@ -911,6 +943,63 @@ export function SettingsPage({ onChanged }: Props) {
                   <div className="field">
                     <label>Default workspace</label>
                     <input readOnly value={settings?.default_workspace ?? ""} placeholder="No workspace selected" />
+                  </div>
+                </div>
+              </section>
+            </>
+          )}
+
+          {tab === "data" && (
+            <>
+              <div className="settings-page-head">
+                <div>
+                  <h2>Data</h2>
+                  <p>Bring a downloaded chat back into Mythgram.</p>
+                </div>
+              </div>
+
+              <section className="settings-card">
+                <div className="settings-card-head">
+                  <div>
+                    <h3>Import chat</h3>
+                    <p>Choose a JSON file created by the chat menu's Download chat action.</p>
+                  </div>
+                  <button className="btn" onClick={() => importRef.current?.click()} disabled={importBusy}>
+                    <Upload size={15} /> {importBusy ? "Importing…" : "Choose file"}
+                  </button>
+                </div>
+                <div className="settings-card-body">
+                  <input
+                    ref={importRef}
+                    type="file"
+                    accept=".json,application/json"
+                    hidden
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) void importChat(file);
+                    }}
+                  />
+                  <div className="import-drop">
+                    <FileJson size={26} />
+                    <strong>{importBusy ? "Importing chat…" : "Import a downloaded chat"}</strong>
+                    <span>Imports create a new chat. The original conversation is never modified.</span>
+                    <button className="btn primary" onClick={() => importRef.current?.click()} disabled={importBusy}>
+                      <Upload size={15} /> Choose JSON file
+                    </button>
+                  </div>
+                  {importError && <div className="error-box">{importError}</div>}
+                  {imported && (
+                    <div className="import-success">
+                      <Check size={16} />
+                      <span>Imported “{imported.title}”.</span>
+                      <button className="btn" onClick={() => navigate(`/chat/session=${imported.id}`)}>
+                        Open chat
+                      </button>
+                    </div>
+                  )}
+                  <div className="hint">
+                    Exports include every message, reasoning block, tool call and tool result. JSON backups can be imported on any
+                    Mythgram instance.
                   </div>
                 </div>
               </section>

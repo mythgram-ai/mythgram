@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   completion_tokens INTEGER NOT NULL DEFAULT 0,
   total_tokens INTEGER NOT NULL DEFAULT 0,
   context_window INTEGER,
+  archived INTEGER NOT NULL DEFAULT 0,
   error TEXT
 ) WITHOUT ROWID;
 

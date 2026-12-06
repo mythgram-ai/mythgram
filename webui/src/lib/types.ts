@@ -43,6 +43,7 @@ export interface SessionMeta {
   providerId: string | null;
   modelId: string | null;
   contextWindow: number | null;
+  archived: boolean;
   createdAt: number;
   updatedAt: number;
   lastSeq: number;
@@ -70,6 +71,34 @@ export interface SessionSummary {
   updatedAt: number;
   totalTokens: number;
   contextWindow: number | null;
+  archived: boolean;
+}
+
+export interface SearchResult {
+  sessionId: string;
+  title: string;
+  messageId: string | null;
+  role: "user" | "assistant" | "tool";
+  snippet: string;
+  ts: number;
+  seq: number;
+}
+
+export interface ExportPayload {
+  version: number;
+  exportedAt: number;
+  session: {
+    title: string;
+    workspace: string;
+    providerId: string | null;
+    modelId: string | null;
+    contextWindow: number | null;
+    archived: boolean;
+    createdAt: number;
+    updatedAt: number;
+    usage: { prompt: number; completion: number; total: number };
+  };
+  events: { seq: number; type: string; data: unknown; ts: number }[];
 }
 
 export interface ProviderSummary {

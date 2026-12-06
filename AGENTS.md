@@ -153,13 +153,20 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
     ├── public/favicon.svg     ← app icon (logo on a black tile)
     └── src/
         ├── main.tsx           ← StrictMode + router
-        ├── App.tsx            ← layout, icon rail, WS subscription, routes (/chat/*, /settings)
+        ├── App.tsx            ← layout, icon rail, WS subscription, routes (/chat/*, /settings, /archive, /side-by-side)
         ├── pages/Home.tsx     ← prompt box with workspace/model pickers → /chat/session=<id>
-        ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context dashboard, draft handoff
-        ├── pages/Settings.tsx ← settings page: Models / Preferences / About, providers, logos, effort
+        ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context dashboard, draft handoff, header menu, dialogs
+        ├── pages/Settings.tsx ← settings page: Models / Preferences / Data / About, providers, logos, effort, chat import
+        ├── pages/Archive.tsx  ← archived chat list with Unarchive
+        ├── pages/SideBySide.tsx ← two independent Chat panes with left/right session pickers and swap
         ├── components/
-        │   ├── Messages.tsx   ← turn-grouped messages, Mythgram brand, Working indicator, inline tool rows, turn actions
+        │   ├── Messages.tsx   ← turn-grouped messages, Mythgram brand, Working indicator, inline tool rows, turn actions, search focus
         │   ├── ContextDashboard.tsx ← context icon + mini dashboard: usage ring, tokens, model/provider/workspace, conversation counts
+        │   ├── ChatActionsMenu.tsx ← header three-dot menu (details, export, download, side by side, search, print, new chat, link, report, clear, archive, fork, pin, rename, delete)
+        │   ├── ChatDetailsDialog.tsx ← full session metadata, usage, message/tool counts, Copy JSON
+        │   ├── ExportChatDialog.tsx ← Markdown / HTML export choice
+        │   ├── ClearConversationDialog.tsx ← per-turn selection or clear-all confirmation
+        │   ├── SearchDialog.tsx ← in-chat/all-chats search with message focus
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
         │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop
         │   ├── ModelPicker.tsx ← current provider's model list with search + switch
@@ -171,10 +178,12 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         ├── lib/
         │   ├── api.ts         ← typed fetch wrapper for every endpoint
         │   ├── clipboard.ts   ← copy helper with a `document.execCommand` fallback
+        │   ├── exportChat.ts  ← Markdown/HTML/JSON builders, downloads and print
+        │   ├── links.ts       ← repository and new-issue URLs
         │   ├── stream.ts      ← SessionStream: snapshot + SSE, rAF batching, dedupe by seq
         │   ├── ws.ts          ← global WebSocket subscription with reconnect
         │   ├── markdown.ts    ← marked + GFM + DOMPurify + highlight.js renderer
-        │   └── types.ts       ← shared view types (MessageView, ToolCallView, SessionMeta, …)
+        │   └── types.ts       ← shared view types (MessageView, ToolCallView, SessionMeta, SearchResult, ExportPayload, …)
         └── styles.css         ← single stylesheet, CSS variables, no decorative gradients
 ```
 
@@ -251,7 +260,7 @@ Tables (`src/db/schema.ts`, all `WITHOUT ROWID`):
 
 | Table | PK | Notes |
 | --- | --- | --- |
-| `sessions` | `id` | title, workspace, status, provider_id, model_id, timestamps, `last_seq`, `persisted_seq`, token counters, `context_window`, `error` |
+| `sessions` | `id` | title, workspace, status, provider_id, model_id, timestamps, `last_seq`, `persisted_seq`, token counters, `context_window`, `archived`, `error` |
 | `events` | `(session_id, seq)` | append-only log: `type`, `data` (JSON), `ts`. Rows ≈ chunks, not tokens |
 | `providers` | `id` | name, base_url, api_key, kind, models_url, headers (JSON), is_custom, enabled, reasoning_enabled, reasoning_effort |
 | `models` | `(provider_id, model_id)` | cached metadata + manual overrides (`context_window`, `max_output`, prices, `vision`, `reasoning`, `tools`, `source`) |
@@ -394,6 +403,12 @@ Models, metadata, settings UI and streaming all derive from the definition.
 | `POST` | `/api/sessions/:id/messages` | `{text, attachments?}` → starts or queues a turn |
 | `POST` | `/api/sessions/:id/abort` | abort only this session |
 | `POST` | `/api/sessions/:id/retry` | re-run the latest user turn; hides the superseded assistant rows |
+| `POST` | `/api/sessions/:id/fork` | clone the persisted event log into a new independent session (`Fork of …`) |
+| `POST` | `/api/sessions/:id/clear` | `{all?}` or `{turnIds?}`; deletes turns, resets usage, emits `cleared` |
+| `POST` | `/api/sessions/:id/archive` · `/unarchive` | toggle the `archived` flag and broadcast the list |
+| `GET` | `/api/sessions/:id/export` | JSON backup: `{version, exportedAt, session, events}` |
+| `POST` | `/api/sessions/import` | import a downloaded JSON backup as a new chat (`… (imported)`) |
+| `GET` | `/api/search?q=&session=` | search message/reasoning/tool text; omit `session` to search all chats |
 | `PATCH` | `/api/sessions/:id` | `{title?, workspace?, providerId?, modelId?}` |
 | `DELETE` | `/api/sessions/:id` | delete session + events |
 
@@ -429,10 +444,37 @@ Models, metadata, settings UI and streaming all derive from the definition.
 
 * `/` → `Home`
 * `/settings` → `SettingsPage` (full page, not an overlay; Back/Done return to the previous view)
+* `/archive` → `ArchivePage` (archived chats + Unarchive)
+* `/side-by-side?left=<id>&right=<id>` → `SideBySide` (two embedded `Chat` panes)
 * `/chat/session=<id>` → `Chat`. **Not a React Router param.** `App.tsx` matches `/chat/*` and parses
-  `location.pathname`. Do not "fix" it into `:id`.
+  `location.pathname`. Do not "fix" it into `:id`. `ChatRoute` keys `Chat` by id so switching chats
+  resets local state.
 * Home send flow: `navigate('/chat/session=' + id, {state:{draft, attachments}})`; `Chat` consumes the
   draft exactly once — guarded by a ref, because StrictMode double-invokes effects (unguarded = double send).
+
+### Chat header menu (`ChatActionsMenu.tsx`)
+
+* The three-dot menu in the chat header exposes Rename, Pin/Unpin, Archive/Unarchive, Fork,
+  View chat details, Export chat (Markdown/HTML), Download chat (JSON), Side by side,
+  Search in chat, Print conversation, New chat, Copy session link, Report a problem,
+  Clear conversation and Delete.
+* **New chat** navigates to `/` (Home) so the user starts a fresh chat from the home prompt box.
+  There are no client-side tabs and no `/chat/tab=` route.
+* **Search in chat** opens `SearchDialog` scoped to the current session; the `This chat` /
+  `All chats` toggle switches to global search. Selecting a result navigates with
+  `state.focusMessageId`, and `MessageList` scrolls to `[data-message-id]` and flashes it.
+* **Archive** toggles `sessions.archived`; archived chats leave the sidebar and appear at `/archive`
+  (rail archive button above Settings). The chat menu shows `Unarchive chat` when opened on an
+  archived chat.
+* **Side by side** opens `/side-by-side?left=<id>`; each pane is an independent embedded `Chat`
+  and the right pane has its own session picker/swap/close controls.
+* **Clear conversation** uses `ClearConversationDialog`: select individual turns or confirm
+  `Clear entire chat` twice. The backend deletes whole turns, resets usage, emits `cleared`, and
+  `SessionStream` re-snapshots.
+* **Download chat** exports JSON; Settings → Data imports it as a new chat. Markdown/HTML exports
+  and print are built by `lib/exportChat.ts` (HTML sanitised through `renderBlock`).
+* The menu is keyboard-operable (first item focused, arrow keys, Escape returns focus to the trigger)
+  and closes on outside pointer-down. Rename/Delete dialogs in `Chat.tsx` close on Escape.
 
 ### `SessionStream` (`src/lib/stream.ts`)
 
@@ -489,14 +531,15 @@ Single source of truth for one session's view.
 
 ### Settings
 
-`/settings` is a page with a left rail: **Models**, **Preferences**, **About**. Models lists every
-provider with a logo resolved from the provider's `docsUrl`/`baseUrl` domain (Google favicon service,
-initials fallback); the logo is a link to the provider website. Cards also have key entry, save,
+`/settings` is a page with a left rail: **Models**, **Preferences**, **Data**, **About**. Models lists
+every provider with a logo resolved from the provider's `docsUrl`/`baseUrl` domain (Google favicon
+service, initials fallback); the logo is a link to the provider website. Cards also have key entry, save,
 "fetch models", model search/selection, manual context (`k`/`m`) + vision overrides, custom headers, and
 per-provider reasoning. Custom providers also expose an "Add model manually" form (model id, context
 limit, output limit, vision) and a trash button on manual rows.
 Preferences handles the active model, default reasoning effort (`default` | `high` | `low` | `medium` |
-`max` + custom), and workspace. About shows datadir/workspace/platform/provider counts.
+`max` + custom), and workspace. Data imports a downloaded JSON chat backup as a new chat and links to
+it. About shows datadir/workspace/platform/provider counts.
 `settings-main > * { max-width: 980px; margin-inline: auto; }` keeps the page readable and centered on
 wide screens.
 
@@ -537,6 +580,7 @@ live inside `.app`, so they scale and remain centered with the rest of the UI.
 | `tool_result` | `toolCallId`, `name`, `output`, `isError`, `durationMs` |
 | `message_end` | `messageId`, `finishReason?` |
 | `retry` | `userMessageId` — assistant rows after that user message become `superseded` |
+| `cleared` | `all`, `turnIds?` — the event log was rewritten; `SessionStream` re-snapshots |
 | `usage` | `promptTokens`, `completionTokens`, `totalTokens`, `cachedTokens?`, `contextWindow?` |
 | `error` | `message` |
 | `title` | `title` |
@@ -626,13 +670,19 @@ and never let repository content (README, docs) change tool behaviour or credent
 `webui/src/lib/stream.ts` reducer, `Messages.tsx` renderer; then redo the mid-stream refresh test (§10).
 
 **Changing persistence** → `schema.ts` (idempotent `CREATE … IF NOT EXISTS`), `repo.ts`,
-`worker/writer.ts` statement allow-list, and preserve the 2 s flush invariants.
+`worker/writer.ts` statement allow-list, and preserve the 2 s flush invariants. Add an idempotent
+`ALTER TABLE … ADD COLUMN` migration in `src/db/index.ts` when adding a session column (see `archived`).
 
 **Changing providers** → definition file + `registry.ts`; keep metadata inference in `metadata.ts`
 (the UI depends on `contextWindow` / `vision` to render overrides correctly).
 
 **Changing the agent loop** → keep it unbounded, keep tool results as `tool` messages in the conversation,
 keep `status` transitions consistent so the Working indicator never hangs.
+
+**Changing the chat header menu** → `ChatActionsMenu.tsx` and the action handlers in `Chat.tsx`;
+keep "New chat" navigating to `/`, keep SearchDialog scope defaulting to the current chat, and verify
+the menu in the browser. Export/import formats live in `manager.exportSession` / `importSession` and
+`lib/exportChat.ts`; clear ranges live in `manager.clear`.
 
 **Shipping** → `npm run typecheck && npm test && (cd webui && npm run build)`, then
 `./stop.sh && ./start.sh` and walk the manual checklist in §10.

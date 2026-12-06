@@ -7,13 +7,15 @@ import { Sidebar } from "./components/Sidebar.tsx";
 import { Home } from "./pages/Home.tsx";
 import { Chat } from "./pages/Chat.tsx";
 import { SettingsPage } from "./pages/Settings.tsx";
+import { ArchivePage } from "./pages/Archive.tsx";
+import { SideBySide } from "./pages/SideBySide.tsx";
 
 function ChatRoute(props: Omit<React.ComponentProps<typeof Chat>, "id">) {
   const location = useLocation();
   const raw = location.pathname.replace(/^\/chat\/?/, "");
   const id = raw.startsWith("session=") ? raw.slice("session=".length).split("/")[0] : "";
   if (!id) return <Navigate to="/" replace />;
-  return <Chat id={id} {...props} />;
+  return <Chat key={id} id={id} {...props} />;
 }
 
 function Shell() {
@@ -100,6 +102,19 @@ function Shell() {
         <Route
           path="/chat/*"
           element={<ChatRoute settings={settings} onOpenSettings={() => navigate("/settings")} refreshSessions={refreshSessions} refreshSettings={refreshSettings} />}
+        />
+        <Route path="/archive" element={<ArchivePage sessions={sessions} refreshSessions={refreshSessions} />} />
+        <Route
+          path="/side-by-side"
+          element={
+            <SideBySide
+              sessions={sessions}
+              settings={settings}
+              onOpenSettings={() => navigate("/settings")}
+              refreshSessions={refreshSessions}
+              refreshSettings={refreshSettings}
+            />
+          }
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -28,6 +28,51 @@ sessionsRouter.post("/", async (req, res, next) => {
   }
 });
 
+sessionsRouter.post("/import", async (req, res) => {
+  try {
+    res.status(201).json({ session: await manager.importSession(req.body) });
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+sessionsRouter.get("/:id/export", async (req, res, next) => {
+  try {
+    res.json(await manager.exportSession(req.params.id));
+  } catch (err) {
+    if ((err as Error).message === "Session not found.") return res.status(404).json({ error: "Session not found" });
+    next(err);
+  }
+});
+
+sessionsRouter.post("/:id/clear", async (req, res) => {
+  try {
+    res.json(await manager.clear(req.params.id, req.body ?? {}));
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+sessionsRouter.post("/:id/archive", async (req, res, next) => {
+  try {
+    const session = await manager.setArchived(req.params.id, true);
+    if (!session) return res.status(404).json({ error: "Session not found" });
+    res.json({ session });
+  } catch (err) {
+    next(err);
+  }
+});
+
+sessionsRouter.post("/:id/unarchive", async (req, res, next) => {
+  try {
+    const session = await manager.setArchived(req.params.id, false);
+    if (!session) return res.status(404).json({ error: "Session not found" });
+    res.json({ session });
+  } catch (err) {
+    next(err);
+  }
+});
+
 sessionsRouter.get("/:id", async (req, res, next) => {
   try {
     const snapshot = await manager.snapshot(req.params.id);
@@ -78,6 +123,14 @@ sessionsRouter.post("/:id/retry", async (req, res) => {
     res.json(await manager.retry(req.params.id));
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+sessionsRouter.post("/:id/fork", async (req, res, next) => {
+  try {
+    res.status(201).json({ session: await manager.fork(req.params.id) });
+  } catch (err) {
+    next(err);
   }
 });
 

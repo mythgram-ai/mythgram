@@ -34,6 +34,11 @@ async function migrate(conn: SqliteDb): Promise<void> {
   if (!names.has("reasoning_effort")) {
     await conn.exec("ALTER TABLE providers ADD COLUMN reasoning_effort TEXT");
   }
+
+  const sessionColumns = await conn.all<{ name: string }>("PRAGMA table_info(sessions)");
+  if (!sessionColumns.some((column) => column.name === "archived")) {
+    await conn.exec("ALTER TABLE sessions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0");
+  }
 }
 
 export const db = {

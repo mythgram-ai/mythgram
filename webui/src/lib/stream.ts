@@ -24,6 +24,12 @@ export class SessionStream {
   providerId: string | null = null;
   modelId: string | null = null;
   contextWindow: number | null = null;
+  archived = false;
+  createdAt = 0;
+  updatedAt = 0;
+  persistedSeq = 0;
+  running = false;
+  queued = 0;
   usage = { prompt: 0, completion: 0, total: 0 };
   loading = true;
   error: string | null = null;
@@ -34,6 +40,7 @@ export class SessionStream {
   private es: EventSource | null = null;
   private frame = 0;
   private disposed = false;
+  private openToken = 0;
 
   subscribe(fn: Listener): () => void {
     this.listeners.add(fn);
@@ -54,17 +61,19 @@ export class SessionStream {
   }
 
   async open(id: string) {
+    const token = ++this.openToken;
     this.id = id;
     this.loading = true;
     this.notify();
     try {
       const snap = await api.snapshot(id);
-      if (this.disposed) return;
+      if (this.disposed || token !== this.openToken) return;
       this.applySnapshot(snap.session, snap.messages, snap.lastSeq);
       this.loading = false;
       this.notify();
       this.connect();
     } catch (err) {
+      if (this.disposed || token !== this.openToken) return;
       this.loading = false;
       this.error = (err as Error).message;
       this.notify();
@@ -80,6 +89,12 @@ export class SessionStream {
     this.providerId = meta.providerId;
     this.modelId = meta.modelId;
     this.contextWindow = meta.contextWindow;
+    this.archived = meta.archived;
+    this.createdAt = meta.createdAt;
+    this.updatedAt = meta.updatedAt;
+    this.persistedSeq = meta.persistedSeq;
+    this.running = meta.running;
+    this.queued = meta.queued;
     this.usage = meta.usage;
     this.byId.clear();
     this.tools.clear();
@@ -97,6 +112,12 @@ export class SessionStream {
     this.providerId = meta.providerId;
     this.modelId = meta.modelId;
     this.contextWindow = meta.contextWindow;
+    this.archived = meta.archived;
+    this.createdAt = meta.createdAt;
+    this.updatedAt = meta.updatedAt;
+    this.persistedSeq = meta.persistedSeq;
+    this.running = meta.running;
+    this.queued = meta.queued;
     this.usage = meta.usage;
     this.notify();
   }
@@ -203,6 +224,10 @@ export class SessionStream {
         this.byId.set(message.id, message);
         break;
       }
+      case "cleared":
+        this.closeStream();
+        void this.open(this.id);
+        break;
       case "retry": {
         const superseded: string[] = [];
         for (let i = this.messages.length - 1; i >= 0; i--) {
@@ -285,6 +310,7 @@ export class SessionStream {
 
   dispose() {
     this.disposed = true;
+    this.openToken++;
     this.closeStream();
     if (this.frame) cancelAnimationFrame(this.frame);
     this.listeners.clear();

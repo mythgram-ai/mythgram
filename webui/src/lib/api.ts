@@ -1,8 +1,10 @@
 import type {
   Attachment,
   DirListing,
+  ExportPayload,
   ModelInfo,
   ProviderSummary,
+  SearchResult,
   SessionMeta,
   SessionSummary,
   SettingsResponse,
@@ -36,6 +38,18 @@ export const api = {
     }),
   abort: (id: string) => request<{ ok: boolean }>(`/sessions/${id}/abort`, { method: "POST" }),
   retry: (id: string) => request<{ queued: boolean }>(`/sessions/${id}/retry`, { method: "POST" }),
+  fork: (id: string) => request<{ session: SessionMeta }>(`/sessions/${id}/fork`, { method: "POST" }),
+  setArchived: (id: string, archived: boolean) =>
+    request<{ session: SessionMeta }>(`/sessions/${id}/${archived ? "archive" : "unarchive"}`, { method: "POST" }),
+  clear: (id: string, body: { all?: boolean; turnIds?: string[] }) =>
+    request<Snapshot>(`/sessions/${id}/clear`, { method: "POST", body: JSON.stringify(body) }),
+  exportSession: (id: string) => request<ExportPayload>(`/sessions/${id}/export`),
+  importSession: (payload: ExportPayload) =>
+    request<{ session: SessionMeta }>("/sessions/import", { method: "POST", body: JSON.stringify(payload) }),
+  search: (q: string, sessionId?: string) =>
+    request<{ query: string; results: SearchResult[] }>(
+      `/search?q=${encodeURIComponent(q)}${sessionId ? `&session=${encodeURIComponent(sessionId)}` : ""}`,
+    ),
   setWorkspace: (id: string, workspace: string) =>
     request<{ session: SessionMeta }>(`/sessions/${id}`, { method: "PATCH", body: JSON.stringify({ workspace }) }),
   setSessionModel: (id: string, providerId: string, modelId: string) =>

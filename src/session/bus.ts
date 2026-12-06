@@ -11,6 +11,7 @@ export interface SessionSummary {
   updatedAt: number;
   totalTokens: number;
   contextWindow: number | null;
+  archived: boolean;
 }
 
 export interface GlobalEvent {

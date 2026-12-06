@@ -20,6 +20,7 @@ export type AgentEvent =
   | { type: "tool_result"; toolCallId: string; name: string; output: string; isError: boolean; durationMs: number }
   | { type: "message_end"; messageId: string; finishReason?: string | null }
   | { type: "retry"; userMessageId: string }
+  | { type: "cleared"; all: boolean; turnIds?: string[] }
   | {
       type: "usage";
       promptTokens: number;

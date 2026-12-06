@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import type { SessionSummary, SettingsResponse } from "../lib/types.ts";
 import { api } from "../lib/api.ts";
 import { ChatMenu } from "./ChatMenu.tsx";
-import { Ellipsis, House, MessageSquare, PanelLeft, Pin, Plus, Settings, X } from "lucide-react";
+import { Archive, Ellipsis, House, MessageSquare, PanelLeft, Pin, Plus, Settings, X } from "lucide-react";
 import { Logo } from "./Logo.tsx";
 
 interface Props {
@@ -56,7 +56,8 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
     : null;
 
   const pinnedIds = settings?.settings.pinned_sessions ?? [];
-  const orderedSessions = [...sessions].sort((a, b) => {
+  const activeSessions = sessions.filter((session) => !session.archived);
+  const orderedSessions = [...activeSessions].sort((a, b) => {
     const ap = pinnedIds.includes(a.id) ? 1 : 0;
     const bp = pinnedIds.includes(b.id) ? 1 : 0;
     if (ap !== bp) return bp - ap;
@@ -140,6 +141,12 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
     onOpenSettings();
   };
 
+  const openArchive = () => {
+    setOpen(false);
+    setChatMenu(null);
+    navigate("/archive");
+  };
+
   const renderSession = (session: SessionSummary) => {
     const isPinned = pinnedIds.includes(session.id);
     return (
@@ -217,6 +224,14 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
           <PanelLeft size={19} />
         </button>
         <button
+          className={`rail-btn${location.pathname === "/archive" ? " active" : ""}`}
+          data-label="Archive"
+          aria-label="Archive"
+          onClick={openArchive}
+        >
+          <Archive size={19} />
+        </button>
+        <button
           className={`rail-btn${location.pathname === "/settings" ? " active" : ""}`}
           data-label="Settings"
           aria-label="Settings"
@@ -251,7 +266,7 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
           </span>
         </div>
         <div className="session-list">
-          {sessions.length === 0 && <div className="empty">No chats yet</div>}
+          {activeSessions.length === 0 && <div className="empty">No chats yet</div>}
           {groups.map((group) => (
             <div className="session-group" key={group.key}>
               <div className="session-group-label">{group.label}</div>
@@ -263,6 +278,9 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
         <div className="sidebar-footer">
           <button className="sidebar-action" onClick={() => setOpen(false)}>
             <PanelLeft size={19} /> Collapse sidebar
+          </button>
+          <button className={`sidebar-action${location.pathname === "/archive" ? " active" : ""}`} onClick={openArchive}>
+            <Archive size={19} /> Archive
           </button>
           <button className={`sidebar-action${location.pathname === "/settings" ? " active" : ""}`} onClick={openSettings}>
             <Settings size={19} /> Settings

@@ -1,27 +1,43 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { Maximize2 } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { SessionStream } from "../lib/stream.ts";
+import { copyText } from "../lib/clipboard.ts";
+import { NEW_ISSUE_URL } from "../lib/links.ts";
+import { downloadChatJson, downloadHtml, downloadMarkdown, printConversation } from "../lib/exportChat.ts";
 import type { Attachment, SettingsResponse } from "../lib/types.ts";
+import { ChatActionsMenu } from "../components/ChatActionsMenu.tsx";
+import { ChatDetailsDialog } from "../components/ChatDetailsDialog.tsx";
+import { ClearConversationDialog } from "../components/ClearConversationDialog.tsx";
 import { ContextDashboard } from "../components/ContextDashboard.tsx";
+import { ExportChatDialog } from "../components/ExportChatDialog.tsx";
 import { MessageList } from "../components/Messages.tsx";
 import { PromptBox } from "../components/PromptBox.tsx";
+import { SearchDialog } from "../components/SearchDialog.tsx";
 
 interface Props {
   id: string;
+  embedded?: boolean;
   settings: SettingsResponse | null;
   onOpenSettings: () => void;
   refreshSessions: () => void;
   refreshSettings: () => void;
 }
 
-export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSettings }: Props) {
+export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSessions, refreshSettings }: Props) {
   const location = useLocation();
   const navigate = useNavigate();
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const streamRef = useRef<SessionStream | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearBusy, setClearBusy] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -38,8 +54,13 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  const stream = streamRef.current;
+  const title = stream?.title || "New chat";
+  const focusMessageId = (location.state as { focusMessageId?: string } | null)?.focusMessageId ?? null;
+
   const drafted = useRef(false);
   useEffect(() => {
+    if (embedded) return;
     // StrictMode double-invokes effects, so the handoff must be one-shot.
     if (drafted.current) return;
     const draft = (location.state as { draft?: string; attachments?: Attachment[] } | null) ?? null;
@@ -59,11 +80,24 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const stream = streamRef.current;
+  useEffect(() => {
+    if (!focusMessageId) return;
+    const timer = window.setTimeout(() => {
+      navigate(location.pathname, { replace: true, state: null });
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [focusMessageId, location.pathname, navigate]);
+
   const busy = stream?.status === "running";
   const messages = stream?.messages ?? [];
   const streamingId = busy ? [...messages].reverse().find((m) => m.role === "assistant" && !m.done)?.id ?? null : null;
   const toolCallCount = messages.reduce((count, message) => count + (message.toolCalls?.length ?? 0), 0);
+  const archived = Boolean(stream?.archived);
+
+  const providerId = stream?.providerId ?? settings?.settings.default_provider ?? null;
+  const modelId = stream?.modelId ?? settings?.settings.default_model ?? null;
+  const provider = settings?.providers.find((p) => p.id === providerId) ?? null;
+  const providerName = provider?.name ?? null;
 
   const send = async (value: string, attachments: Attachment[]) => {
     if (!id) return;
@@ -116,31 +150,196 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
     }
   };
 
-  const providerId = stream?.providerId ?? settings?.settings.default_provider ?? null;
-  const modelId = stream?.modelId ?? settings?.settings.default_model ?? null;
-  const provider = settings?.providers.find((p) => p.id === providerId) ?? null;
-  const providerName = provider?.name ?? null;
+  // ---- header menu actions --------------------------------------------
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const pinned = Boolean(settings?.settings.pinned_sessions?.includes(id));
+
+  useEffect(() => {
+    if (!renameOpen && !deleteOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (renameOpen && !renameBusy) setRenameOpen(false);
+      if (deleteOpen && !deleteBusy) setDeleteOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [renameOpen, renameBusy, deleteOpen, deleteBusy]);
+
+  const openRename = () => {
+    setRenameValue(title);
+    setRenameError(null);
+    setRenameOpen(true);
+  };
+
+  const saveRename = async () => {
+    if (!id) return;
+    const next = renameValue.trim();
+    if (!next) {
+      setRenameError("Title cannot be empty.");
+      return;
+    }
+    setRenameBusy(true);
+    setRenameError(null);
+    try {
+      await api.rename(id, next);
+      refreshSessions();
+      setRenameOpen(false);
+    } catch (err) {
+      setRenameError((err as Error).message);
+    } finally {
+      setRenameBusy(false);
+    }
+  };
+
+  const togglePin = async () => {
+    if (!id) return;
+    const current = settings?.settings.pinned_sessions ?? [];
+    const next = pinned ? current.filter((sessionId) => sessionId !== id) : [...current, id];
+    await api.saveSettings({ pinned_sessions: next });
+    refreshSettings();
+  };
+
+  const fork = async () => {
+    if (!id) return;
+    const res = await api.fork(id);
+    refreshSessions();
+    navigate(`/chat/session=${res.session.id}`);
+  };
+
+  const copyLink = async (): Promise<boolean> => {
+    if (!id) return false;
+    return copyText(`${window.location.origin}/chat/session=${id}`);
+  };
+
+  const newChat = () => navigate("/");
+
+  const archive = async () => {
+    if (!id) return;
+    const next = !archived;
+    const res = await api.setArchived(id, next);
+    streamRef.current?.applySession(res.session);
+    refreshSessions();
+    if (next) navigate("/", { replace: true });
+  };
+
+  const download = async () => {
+    if (!id) return;
+    downloadChatJson(await api.exportSession(id));
+  };
+
+  const openSearchResult = (sessionId: string, messageId: string | null) => {
+    setSearchOpen(false);
+    navigate(`/chat/session=${sessionId}`, { state: messageId ? { focusMessageId: messageId } : null });
+  };
+
+  const clearConversation = async (all: boolean, turnIds: string[]) => {
+    if (!id) return;
+    setClearBusy(true);
+    setClearError(null);
+    try {
+      await api.clear(id, { all, turnIds });
+      setClearOpen(false);
+      refreshSessions();
+      await streamRef.current?.open(id);
+    } catch (err) {
+      setClearError((err as Error).message);
+    } finally {
+      setClearBusy(false);
+    }
+  };
+
+  const reportProblem = () => {
+    const url = new URL(NEW_ISSUE_URL);
+    url.searchParams.set("title", `Problem with chat: ${title}`);
+    url.searchParams.set(
+      "body",
+      `Describe the problem here.\n\n---\nSession: ${id}\nPage: ${window.location.href}\nApp: Mythgram`,
+    );
+    window.open(url.toString(), "_blank", "noopener,noreferrer");
+  };
+
+  const confirmDelete = async () => {
+    if (!id) return;
+    setDeleteBusy(true);
+    try {
+      await api.remove(id);
+      refreshSessions();
+      setDeleteOpen(false);
+      navigate("/", { replace: true });
+    } catch (err) {
+      setDeleteError((err as Error).message);
+      setDeleteBusy(false);
+    }
+  };
+
+  // ---- render ---------------------------------------------------------
   return (
     <div className="main">
-      <div className="topbar">
-        <div className="topbar-title" title={stream?.title ?? ""}>
-          {stream?.title || "New chat"}
+      <div className={`topbar${embedded ? " embedded" : ""}`}>
+        <div className="topbar-title" title={title}>
+          {title || "New chat"}
         </div>
         <span className={`dot ${stream?.status ?? "idle"}`} />
         <div className="topbar-spacer" />
-        <ContextDashboard
-          key={id}
-          used={stream?.usage.prompt ?? 0}
-          completion={stream?.usage.completion ?? 0}
-          total={stream?.usage.total ?? 0}
-          contextWindow={stream?.contextWindow ?? null}
-          modelId={modelId}
-          providerName={providerName}
-          workspace={stream?.workspace ?? settings?.settings.default_workspace ?? ""}
-          messageCount={messages.length}
-          toolCallCount={toolCallCount}
-        />
+        {embedded ? (
+          <button
+            className="icon-btn"
+            onClick={() => navigate(`/chat/session=${id}`)}
+            title="Open full chat"
+            aria-label="Open full chat"
+          >
+            <Maximize2 size={16} />
+          </button>
+        ) : (
+          <>
+            <ContextDashboard
+              key={id}
+              used={stream?.usage.prompt ?? 0}
+              completion={stream?.usage.completion ?? 0}
+              total={stream?.usage.total ?? 0}
+              contextWindow={stream?.contextWindow ?? null}
+              modelId={modelId}
+              providerName={providerName}
+              workspace={stream?.workspace ?? settings?.settings.default_workspace ?? ""}
+              messageCount={messages.length}
+              toolCallCount={toolCallCount}
+            />
+            <ChatActionsMenu
+              pinned={pinned}
+              archived={archived}
+              onRename={openRename}
+              onTogglePin={togglePin}
+              onArchive={archive}
+              onFork={fork}
+              onNewChat={newChat}
+              onViewDetails={() => setDetailsOpen(true)}
+              onExport={() => setExportOpen(true)}
+              onDownload={download}
+              onSideBySide={() => navigate(`/side-by-side?left=${id}`)}
+              onSearch={() => setSearchOpen(true)}
+              onPrint={() => {
+                if (stream) printConversation(stream, messages, providerName);
+              }}
+              onReport={reportProblem}
+              onClear={() => {
+                setClearError(null);
+                setClearOpen(true);
+              }}
+              onCopyLink={copyLink}
+              onDelete={() => {
+                setDeleteError(null);
+                setDeleteOpen(true);
+              }}
+            />
+          </>
+        )}
       </div>
 
       <MessageList
@@ -148,6 +347,7 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
         streamingId={streamingId}
         busy={Boolean(busy)}
         loading={stream?.loading ?? true}
+        focusMessageId={focusMessageId}
         onRetry={() => void retry()}
       />
 
@@ -169,12 +369,100 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
             modelId={modelId}
             onModelSelect={(nextProviderId, nextModelId) => void changeModel(nextProviderId, nextModelId)}
             onOpenSettings={onOpenSettings}
-            uploadSession={id ?? "unsorted"}
+            uploadSession={id}
             placeholder="Reply, steer, or give the agent a new task…"
           />
           {error && <div className="hint" style={{ paddingTop: 6 }}>{error}</div>}
         </div>
       </div>
+
+      {!embedded && detailsOpen && stream && (
+        <ChatDetailsDialog
+          open
+          session={stream}
+          messages={messages}
+          providerName={providerName}
+          onClose={() => setDetailsOpen(false)}
+        />
+      )}
+
+      {!embedded && exportOpen && stream && (
+        <ExportChatDialog
+          open
+          onClose={() => setExportOpen(false)}
+          onMarkdown={() => downloadMarkdown(stream, messages, providerName)}
+          onHtml={() => downloadHtml(stream, messages, providerName)}
+        />
+      )}
+
+      {!embedded && (
+        <ClearConversationDialog
+          open={clearOpen}
+          messages={messages}
+          busy={clearBusy}
+          error={clearError}
+          onClose={() => setClearOpen(false)}
+          onClear={(all, turnIds) => void clearConversation(all, turnIds)}
+        />
+      )}
+
+      {!embedded && (
+        <SearchDialog
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          onOpenResult={openSearchResult}
+          sessionId={id}
+          sessionTitle={title}
+        />
+      )}
+
+      {renameOpen && (
+        <div className="confirm-overlay" onClick={() => !renameBusy && setRenameOpen(false)}>
+          <div className="confirm-dialog" onClick={(event) => event.stopPropagation()}>
+            <div className="confirm-title">Rename chat</div>
+            <div className="field" style={{ margin: "12px 0 16px" }}>
+              <label>Chat name</label>
+              <input
+                autoFocus
+                value={renameValue}
+                onChange={(event) => setRenameValue(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void saveRename();
+                  if (event.key === "Escape") setRenameOpen(false);
+                }}
+                disabled={renameBusy}
+              />
+            </div>
+            {renameError && <div className="error-box">{renameError}</div>}
+            <div className="confirm-actions">
+              <button className="btn" onClick={() => setRenameOpen(false)} disabled={renameBusy}>
+                Cancel
+              </button>
+              <button className="btn primary" onClick={() => void saveRename()} disabled={renameBusy}>
+                {renameBusy ? "Saving…" : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteOpen && (
+        <div className="confirm-overlay" onClick={() => !deleteBusy && setDeleteOpen(false)}>
+          <div className="confirm-dialog" onClick={(event) => event.stopPropagation()}>
+            <div className="confirm-title">Delete chat?</div>
+            <div className="confirm-text">“{title || "New chat"}” will be permanently deleted.</div>
+            {deleteError && <div className="error-box">{deleteError}</div>}
+            <div className="confirm-actions">
+              <button className="btn" onClick={() => setDeleteOpen(false)} disabled={deleteBusy}>
+                Cancel
+              </button>
+              <button className="btn danger" onClick={() => void confirmDelete()} disabled={deleteBusy}>
+                {deleteBusy ? "Deleting…" : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

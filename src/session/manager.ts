@@ -79,8 +79,131 @@ class SessionManager {
         updatedAt: live?.updatedAt ?? row.updated_at,
         totalTokens: live?.usage.total ?? row.total_tokens,
         contextWindow: live?.contextWindow ?? row.context_window,
+        archived: live?.archived ?? row.archived === 1,
       };
     });
+  }
+
+  async setArchived(id: string, archived: boolean) {
+    const session = await this.getOrLoad(id);
+    if (!session) return null;
+    session.archived = archived;
+    session.updatedAt = Date.now();
+    await repo.updateSession(id, { archived: archived ? 1 : 0 });
+    await this.broadcastList();
+    return session.snapshot();
+  }
+
+  /** Full-text search across every session's event log. */
+  async search(query: string, limit = 60, sessionId?: string) {
+    const q = query.trim();
+    if (!q) return [];
+    const rows = await repo.searchEvents(q, Math.min(limit * 5, 500), sessionId);
+    const results: {
+      sessionId: string;
+      title: string;
+      messageId: string | null;
+      role: "user" | "assistant" | "tool";
+      snippet: string;
+      ts: number;
+      seq: number;
+    }[] = [];
+    const seen = new Set<string>();
+    const toolMaps = new Map<string, Map<string, string>>();
+    const eventsCache = new Map<string, Awaited<ReturnType<typeof repo.getEvents>>>();
+    const visibleCache = new Map<string, Set<string>>();
+    const lower = q.toLowerCase();
+
+    const eventsFor = async (sid: string) => {
+      let events = eventsCache.get(sid);
+      if (!events) {
+        events = await repo.getEvents(sid, 0, SNAPSHOT_EVENT_LIMIT);
+        eventsCache.set(sid, events);
+      }
+      return events;
+    };
+
+    const visibleFor = async (sid: string) => {
+      let visible = visibleCache.get(sid);
+      if (!visible) {
+        visible = new Set(materialize(await eventsFor(sid)).filter((message) => !message.superseded).map((message) => message.id));
+        visibleCache.set(sid, visible);
+      }
+      return visible;
+    };
+
+    for (const row of rows) {
+      let payload: any;
+      try {
+        payload = JSON.parse(row.data);
+      } catch {
+        continue;
+      }
+      let text = "";
+      let messageId: string | null = null;
+      let role: "user" | "assistant" | "tool" = "assistant";
+      switch (row.type) {
+        case "user_message":
+          text = String(payload.text ?? "");
+          messageId = payload.messageId ?? null;
+          role = "user";
+          break;
+        case "text_delta":
+        case "reasoning_delta":
+          text = String(payload.text ?? "");
+          messageId = payload.messageId ?? null;
+          break;
+        case "tool_call":
+          text = `${payload.name ?? ""} ${payload.args ?? ""}`;
+          messageId = payload.messageId ?? null;
+          break;
+        case "tool_result": {
+          text = String(payload.output ?? "");
+          role = "tool";
+          let map = toolMaps.get(row.session_id);
+          if (!map) {
+            map = new Map();
+            const events = await eventsFor(row.session_id);
+            for (const event of events) {
+              if (event.type !== "tool_call") continue;
+              try {
+                const call = JSON.parse(event.data);
+                if (call.toolCallId && call.messageId) map.set(call.toolCallId, call.messageId);
+              } catch {}
+            }
+            toolMaps.set(row.session_id, map);
+          }
+          messageId = map.get(payload.toolCallId) ?? null;
+          break;
+        }
+        default:
+          continue;
+      }
+      if (!text) continue;
+      if (role !== "user" && messageId && !(await visibleFor(row.session_id)).has(messageId)) continue;
+      const index = text.toLowerCase().indexOf(lower);
+      if (index < 0) continue;
+      const start = Math.max(0, index - 70);
+      const end = Math.min(text.length, index + q.length + 110);
+      const snippet = `${start > 0 ? "…" : ""}${text.slice(start, end).replace(/\s+/g, " ").trim()}${end < text.length ? "…" : ""}`;
+      const key =
+        row.type === "tool_call" || row.type === "tool_result"
+          ? `${row.session_id}:tool:${payload.toolCallId ?? row.seq}`
+          : `${row.session_id}:${messageId ?? row.seq}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      results.push({
+        sessionId: row.session_id,
+        title: row.title,
+        messageId,
+        role,
+        snippet,
+        ts: row.ts,
+        seq: row.seq,
+      });
+      if (results.length >= limit) break;
+    }
+    return results;
   }
 
   async broadcastList() {
@@ -238,6 +361,172 @@ class SessionManager {
         void this.broadcastList().catch(() => {});
       });
     return { queued: false };
+  }
+
+  /** Clone a session's persisted event log into a new, independent session. */
+  async fork(id: string) {
+    const source = await this.getOrLoad(id);
+    if (!source) throw new Error("Session not found.");
+    await this.flushSession(source, true);
+
+    const events = await repo.getEvents(id, 0, SNAPSHOT_EVENT_LIMIT);
+    const newId = newSessionId();
+    const title = `Fork of ${source.title}`;
+    await repo.createSession({
+      id: newId,
+      title,
+      workspace: source.workspace,
+      providerId: source.providerId,
+      modelId: source.modelId,
+      contextWindow: source.contextWindow,
+    });
+
+    const lastSeq = events.length ? events[events.length - 1].seq : 0;
+    if (events.length) {
+      await db.flush(
+        newId,
+        events.map((event) => ({ seq: event.seq, type: event.type, data: event.data, ts: event.ts })),
+        lastSeq,
+        { status: "idle", title, tokens: source.usage },
+      );
+    }
+
+    const row = (await repo.getSession(newId))!;
+    const session = this.attach(new AgentSession(row));
+    session.conversation = eventsToConversation(events);
+    session.seq = lastSeq;
+    session.persistedSeq = lastSeq;
+    publish({ type: "session_created", sessionId: newId });
+    await this.broadcastList();
+    return session.snapshot();
+  }
+
+  /** Remove all events, or selected user turns (user message + following assistant work). */
+  async clear(id: string, opts: { all?: boolean; turnIds?: string[] }) {
+    const session = await this.getOrLoad(id);
+    if (!session) throw new Error("Session not found.");
+    if (session.running) throw new Error("Stop the agent before clearing the conversation.");
+    await this.flushSession(session, true);
+
+    const oldLast = session.seq;
+    const events = await repo.getEvents(id, 0, SNAPSHOT_EVENT_LIMIT);
+    const ranges: { start: number; end: number }[] = [];
+
+    if (opts.all) {
+      if (oldLast > 0) ranges.push({ start: 0, end: oldLast + 1 });
+    } else {
+      const turnIds = new Set(opts.turnIds ?? []);
+      if (!turnIds.size) throw new Error("Select at least one turn to clear.");
+      const starts: number[] = [];
+      for (const event of events) {
+        if (event.type !== "user_message" && event.type !== "message_start") continue;
+        try {
+          if (turnIds.has(JSON.parse(event.data).messageId)) starts.push(event.seq);
+        } catch {}
+      }
+      if (!starts.length) throw new Error("No matching turns found.");
+      for (const start of starts) {
+        const next = events.find((event) => event.type === "user_message" && event.seq > start);
+        ranges.push({ start, end: next ? next.seq : oldLast + 1 });
+      }
+    }
+
+    if (ranges.length) await repo.deleteEvents(id, ranges);
+
+    session.resetAfterClear();
+    session.status = "idle";
+    session.seq = oldLast;
+    session.emit({ type: "cleared", all: Boolean(opts.all), turnIds: opts.turnIds ?? [] });
+
+    const remaining = await repo.getEvents(id, 0, SNAPSHOT_EVENT_LIMIT);
+    session.conversation = eventsToConversation(remaining);
+    await this.flushSession(session, true);
+    this.snapshotCache.delete(id);
+    await this.broadcastList();
+    return this.snapshot(id);
+  }
+
+  async exportSession(id: string) {
+    const session = await this.getOrLoad(id);
+    if (!session) throw new Error("Session not found.");
+    await this.flushSession(session, true);
+    const events = await repo.getEvents(id, 0, SNAPSHOT_EVENT_LIMIT);
+    return {
+      version: 1,
+      exportedAt: Date.now(),
+      session: {
+        title: session.title,
+        workspace: session.workspace,
+        providerId: session.providerId,
+        modelId: session.modelId,
+        contextWindow: session.contextWindow,
+        archived: session.archived,
+        createdAt: session.createdAt,
+        updatedAt: session.updatedAt,
+        usage: session.usage,
+      },
+      events: events.map((event) => {
+        let data: unknown = {};
+        try {
+          data = JSON.parse(event.data);
+        } catch {}
+        return { seq: event.seq, type: event.type, data, ts: event.ts };
+      }),
+    };
+  }
+
+  async importSession(input: any) {
+    const source = input?.session;
+    const rawEvents = input?.events;
+    if (!source || !Array.isArray(rawEvents)) throw new Error("Invalid chat file.");
+    const workspace =
+      typeof source.workspace === "string" && source.workspace.trim()
+        ? source.workspace.trim()
+        : (await repo.getSetting("default_workspace")) ?? process.cwd();
+    const baseTitle = typeof source.title === "string" && source.title.trim() ? source.title.trim() : "Imported chat";
+    const title = `${baseTitle} (imported)`;
+    const id = newSessionId();
+
+    await repo.createSession({
+      id,
+      title,
+      workspace,
+      providerId: typeof source.providerId === "string" ? source.providerId : null,
+      modelId: typeof source.modelId === "string" ? source.modelId : null,
+      contextWindow: typeof source.contextWindow === "number" ? source.contextWindow : null,
+    });
+
+    const rows = rawEvents
+      .filter((event: any) => event && typeof event.type === "string" && event.data !== undefined)
+      .slice(0, 500_000)
+      .map((event: any, index: number) => ({
+        seq: index + 1,
+        type: event.type,
+        data: typeof event.data === "string" ? event.data : JSON.stringify(event.data),
+        ts: typeof event.ts === "number" ? event.ts : Date.now(),
+      }));
+
+    if (rows.length) {
+      const usage = source.usage && typeof source.usage === "object" ? source.usage : {};
+      await db.flush(id, rows, rows.length, {
+        status: "idle",
+        title,
+        tokens: {
+          prompt: Number(usage.prompt) || 0,
+          completion: Number(usage.completion) || 0,
+          total: Number(usage.total) || 0,
+        },
+      });
+    }
+
+    const row = (await repo.getSession(id))!;
+    const session = this.attach(new AgentSession(row));
+    session.conversation = eventsToConversation(rows);
+    session.seq = rows.length;
+    session.persistedSeq = rows.length;
+    publish({ type: "session_created", sessionId: id });
+    await this.broadcastList();
+    return session.snapshot();
   }
 
   async update(

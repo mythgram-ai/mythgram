@@ -16,6 +16,7 @@ export interface SessionRow {
   completion_tokens: number;
   total_tokens: number;
   context_window: number | null;
+  archived: number;
   error: string | null;
 }
 
@@ -102,7 +103,10 @@ export const repo = {
   async listSessions(limit = 300): Promise<SessionRow[]> {
     return db.all<SessionRow>("SELECT * FROM sessions ORDER BY updated_at DESC LIMIT ?", [limit]);
   },
-  async updateSession(id: string, patch: Partial<Pick<SessionRow, "title" | "workspace" | "status" | "provider_id" | "model_id" | "context_window" | "error">>) {
+  async updateSession(
+    id: string,
+    patch: Partial<Pick<SessionRow, "title" | "workspace" | "status" | "provider_id" | "model_id" | "context_window" | "archived" | "error">>,
+  ) {
     const fields: string[] = [];
     const params: unknown[] = [];
     for (const [k, v] of Object.entries(patch)) {
@@ -131,6 +135,29 @@ export const repo = {
     return db.all<{ seq: number; type: string; data: string; ts: number }>(
       "SELECT seq, type, data, ts FROM events WHERE session_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?",
       [sessionId, afterSeq, limit],
+    );
+  },
+  async deleteEvents(sessionId: string, ranges: { start: number; end: number }[]) {
+    if (!ranges.length) return;
+    await db.execMany(
+      ranges.map((range) => ({
+        sql: "DELETE FROM events WHERE session_id = ? AND seq >= ? AND seq < ?",
+        params: [sessionId, range.start, range.end],
+      })),
+    );
+  },
+  async searchEvents(query: string, limit = 200, sessionId?: string) {
+    const escaped = query.replace(/[\\%_]/g, (match) => `\\${match}`);
+    const params: (string | number)[] = [`%${escaped}%`];
+    const filter = sessionId ? " AND e.session_id = ?" : "";
+    if (sessionId) params.push(sessionId);
+    params.push(limit);
+    return db.all<{ session_id: string; seq: number; type: string; data: string; ts: number; title: string }>(
+      `SELECT e.session_id, e.seq, e.type, e.data, e.ts, s.title
+       FROM events e JOIN sessions s ON s.id = e.session_id
+       WHERE e.data LIKE ? ESCAPE '\\'${filter}
+       ORDER BY e.ts DESC LIMIT ?`,
+      params,
     );
   },
 

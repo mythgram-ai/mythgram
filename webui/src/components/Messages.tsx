@@ -297,7 +297,7 @@ const ToolCall = memo(function ToolCall({ call }: { call: ToolCallView }) {
 
 const UserMessage = memo(function UserMessage({ message }: { message: MessageView }) {
   return (
-    <div className="msg user">
+    <div className="msg user" data-message-id={message.id}>
       <div className="user-text">{message.text}</div>
       {message.attachments && message.attachments.length > 0 && (
         <div className="attachments" style={{ justifyContent: "flex-end" }}>
@@ -393,7 +393,7 @@ const AssistantMessage = memo(function AssistantMessage({ message, streaming }: 
   if (!hasText && !message.reasoning && !message.toolCalls?.length && !message.error) return null;
 
   return (
-    <div className="assistant-message">
+    <div className="assistant-message" data-message-id={message.id}>
       {message.reasoning ? <Thought message={message} /> : null}
 
       {message.toolCalls?.map((call) => <ToolCall key={call.id} call={call} />)}
@@ -726,12 +726,14 @@ interface ListProps {
   streamingId: string | null;
   busy: boolean;
   loading: boolean;
+  focusMessageId?: string | null;
   onRetry?: () => void;
 }
 
-export function MessageList({ messages, streamingId, busy, loading, onRetry }: ListProps) {
+export function MessageList({ messages, streamingId, busy, loading, focusMessageId, onRetry }: ListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const lastFocus = useRef<string | null>(null);
   const [showJump, setShowJump] = useState(false);
 
   const scrollToBottom = (smooth = false) => {
@@ -743,6 +745,27 @@ export function MessageList({ messages, streamingId, busy, loading, onRetry }: L
   useEffect(() => {
     if (pinned.current) scrollToBottom();
   }, [messages]);
+
+  useEffect(() => {
+    if (!focusMessageId) {
+      lastFocus.current = null;
+      return;
+    }
+    if (lastFocus.current === focusMessageId) return;
+    const root = scroller.current;
+    if (!root) return;
+    const target = root.querySelector<HTMLElement>(`[data-message-id="${focusMessageId}"]`);
+    if (!target) return;
+    lastFocus.current = focusMessageId;
+    pinned.current = false;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.classList.add("message-focus");
+    const timer = window.setTimeout(() => target.classList.remove("message-focus"), 2600);
+    return () => {
+      window.clearTimeout(timer);
+      target.classList.remove("message-focus");
+    };
+  }, [focusMessageId, messages.length]);
 
   const onScroll = () => {
     const el = scroller.current;

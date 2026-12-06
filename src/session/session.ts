@@ -27,6 +27,7 @@ export class AgentSession {
   providerId: string | null;
   modelId: string | null;
   contextWindow: number | null;
+  archived: boolean;
   createdAt: number;
   updatedAt: number;
   seq = 0;
@@ -52,6 +53,7 @@ export class AgentSession {
     this.providerId = row.provider_id;
     this.modelId = row.model_id;
     this.contextWindow = row.context_window;
+    this.archived = row.archived === 1;
     this.createdAt = row.created_at;
     this.updatedAt = row.updated_at;
     this.seq = row.last_seq ?? 0;
@@ -213,6 +215,16 @@ export class AgentSession {
     };
   }
 
+  /** Drop the in-memory tail after a clear; the event log has already been rewritten. */
+  resetAfterClear() {
+    this.pending = [];
+    this.pendingText.clear();
+    this.pendingReasoning.clear();
+    this.pendingProgress.clear();
+    this.conversation = [];
+    this.usage = { prompt: 0, completion: 0, total: 0 };
+  }
+
   messages(): MessageView[] {
     return materialize(this.pending);
   }
@@ -226,6 +238,7 @@ export class AgentSession {
       providerId: this.providerId,
       modelId: this.modelId,
       contextWindow: this.contextWindow,
+      archived: this.archived,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
       lastSeq: this.seq,
