@@ -309,6 +309,15 @@ export const IconArrowLeft = ({ size = 14, className }: IconProps) => (
   </svg>
 );
 
+export const IconContext = ({ size = 16, className }: IconProps) => (
+  <svg {...base(size)} className={className}>
+    <circle cx="12" cy="12" r="8" opacity="0.32" />
+    <path d="M12 4a8 8 0 0 1 8 8" />
+    <path d="M12 12 15.5 8.5" />
+    <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+  </svg>
+);
+
 export const IconLayers = ({ size = 16 }: IconProps) => (
   <svg {...base(size)}>
     <path d="m12 3 9 5-9 5-9-5z" />

@@ -2,7 +2,6 @@ import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from "react-dom";
 import { getClassWithColor } from "file-icons-js";
 import type { MessageView, ToolCallView } from "../lib/types.ts";
-import { formatTokens } from "../lib/api.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { Markdown } from "./Markdown.tsx";
 import {
@@ -824,18 +823,5 @@ export function MessageList({ messages, streamingId, busy, loading, onRetry }: L
         </button>
       )}
     </>
-  );
-}
-
-export function ContextMeter({ used, total }: { used: number; total: number | null }) {
-  const pct = total && total > 0 ? Math.min(100, (used / total) * 100) : 0;
-  return (
-    <div className="ctx" title="Context usage reported by the provider">
-      <span>{formatTokens(used)}</span>
-      <div className="ctx-track">
-        <div className="ctx-fill" style={{ width: `${pct}%`, background: pct > 85 ? "#ff5f56" : pct > 60 ? "#d8b45a" : "#ededed" }} />
-      </div>
-      <span>{total ? formatTokens(total) : "—"}</span>
-    </div>
   );
 }

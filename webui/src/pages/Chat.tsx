@@ -3,7 +3,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../lib/api.ts";
 import { SessionStream } from "../lib/stream.ts";
 import type { Attachment, SettingsResponse } from "../lib/types.ts";
-import { ContextMeter, MessageList } from "../components/Messages.tsx";
+import { ContextDashboard } from "../components/ContextDashboard.tsx";
+import { MessageList } from "../components/Messages.tsx";
 import { PromptBox } from "../components/PromptBox.tsx";
 
 interface Props {
@@ -62,6 +63,7 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
   const busy = stream?.status === "running";
   const messages = stream?.messages ?? [];
   const streamingId = busy ? [...messages].reverse().find((m) => m.role === "assistant" && !m.done)?.id ?? null : null;
+  const toolCallCount = messages.reduce((count, message) => count + (message.toolCalls?.length ?? 0), 0);
 
   const send = async (value: string, attachments: Attachment[]) => {
     if (!id) return;
@@ -127,7 +129,18 @@ export function Chat({ id, settings, onOpenSettings, refreshSessions, refreshSet
         </div>
         <span className={`dot ${stream?.status ?? "idle"}`} />
         <div className="topbar-spacer" />
-        <ContextMeter used={stream?.usage.prompt ?? 0} total={stream?.contextWindow ?? null} />
+        <ContextDashboard
+          key={id}
+          used={stream?.usage.prompt ?? 0}
+          completion={stream?.usage.completion ?? 0}
+          total={stream?.usage.total ?? 0}
+          contextWindow={stream?.contextWindow ?? null}
+          modelId={modelId}
+          providerName={providerName}
+          workspace={stream?.workspace ?? settings?.settings.default_workspace ?? ""}
+          messageCount={messages.length}
+          toolCallCount={toolCallCount}
+        />
       </div>
 
       <MessageList

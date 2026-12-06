@@ -155,10 +155,11 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         ├── main.tsx           ← StrictMode + router
         ├── App.tsx            ← layout, icon rail, WS subscription, routes (/chat/*, /settings)
         ├── pages/Home.tsx     ← prompt box with workspace/model pickers → /chat/session=<id>
-        ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context meter, draft handoff
+        ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context dashboard, draft handoff
         ├── pages/Settings.tsx ← settings page: Models / Preferences / About, providers, logos, effort
         ├── components/
-        │   ├── Messages.tsx   ← turn-grouped messages, Mythgram brand, Working indicator, inline tool rows, turn actions, ContextMeter
+        │   ├── Messages.tsx   ← turn-grouped messages, Mythgram brand, Working indicator, inline tool rows, turn actions
+        │   ├── ContextDashboard.tsx ← context icon + mini dashboard: usage ring, tokens, model/provider/workspace, conversation counts
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
         │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop
         │   ├── ModelPicker.tsx ← current provider's model list with search + switch
@@ -483,7 +484,7 @@ Single source of truth for one session's view.
   row, and `12px` between blocks inside an assistant message. Do not add per-component margins that
   double the flex gaps.
 * Auto-scroll: pinned to bottom unless the user scrolled up; "jump to latest" when detached.
-* `ContextMeter` in the chat header reads `usage` + `contextWindow` (display only).
+* The chat header has a context icon that opens `ContextDashboard` (usage ring, prompt/completion/total/remaining tokens, context window, model/provider/workspace and conversation counts; display only).
 * The composer model chip renders the active provider's logo before the model id. `/api/settings`
   includes each provider's `baseUrl` and `docsUrl` so the UI can resolve the logo without another call.
 
