@@ -98,7 +98,7 @@ function replaceOccurrences(output: string | undefined): number {
   return match ? Number(match[1]) : 1;
 }
 
-function ToolGlyph({ name, size = 14 }: { name: string; size?: number }) {
+function ToolGlyph({ name, size = 16 }: { name: string; size?: number }) {
   switch (name) {
     case "file_write":
       return <FilePlus size={size} />;
@@ -143,7 +143,7 @@ function FileTarget({ name }: { name: string }) {
         <i className={`icon ${iconClass} tool-file-glyph`} aria-hidden="true" />
       ) : (
         <span className="tool-file-glyph" aria-hidden="true">
-          <File size={14} />
+          <File size={16} />
         </span>
       )}
       <span className="tool-value tool-shine" title={name}>
@@ -157,7 +157,7 @@ function FolderTarget({ name }: { name: string }) {
   return (
     <span className="tool-target">
       <span className="tool-file-glyph tool-folder-glyph" aria-hidden="true">
-        <Folder size={14} />
+        <Folder size={16} />
       </span>
       <span className="tool-value tool-shine" title={name}>
         {truncate(name, 36)}
@@ -263,7 +263,7 @@ const ToolCall = memo(function ToolCall({ call }: { call: ToolCallView }) {
         title={open ? "Hide details" : "Show details"}
       >
         <span className="tool-leading" aria-hidden="true">
-          {open ? <ChevronDown size={14} /> : <ToolGlyph name={call.name} />}
+          {open ? <ChevronDown size={16} /> : <ToolGlyph name={call.name} />}
         </span>
         <span className="tool-name tool-shine">{call.name}</span>
         {target}
@@ -369,7 +369,7 @@ const Thought = memo(function Thought({ message }: { message: MessageView }) {
         title={open ? "Hide reasoning" : "Show reasoning"}
       >
         <span className="thought-icon" aria-hidden="true">
-          {open ? <ChevronDown size={14} /> : <Brain size={14} />}
+          {open ? <ChevronDown size={16} /> : <Brain size={16} />}
         </span>
         <span className="thought-copy">
           <span className="thought-label">{label}</span>
@@ -511,7 +511,7 @@ const TurnActions = memo(function TurnActions({
         title={copied ? "Copied" : "Copy response"}
         aria-label={copied ? "Copied" : "Copy response"}
       >
-        {copied ? <Check size={15} /> : <Copy size={15} />}
+        {copied ? <Check size={17} /> : <Copy size={17} />}
       </button>
 
       <button
@@ -527,10 +527,10 @@ const TurnActions = memo(function TurnActions({
         aria-label={liked ? "Liked" : "Like"}
       >
         <span key={`like-${likeBump}`} className={`reaction-icon${likeBump ? " reaction-pop" : ""}`}>
-          <ThumbsUp size={15} />
+          <ThumbsUp size={17} />
           {liked && (
             <span className="reaction-tick" aria-hidden="true">
-              <Check size={8} />
+              <Check size={10} />
             </span>
           )}
         </span>
@@ -549,10 +549,10 @@ const TurnActions = memo(function TurnActions({
         aria-label={disliked ? "Disliked" : "Dislike"}
       >
         <span key={`dislike-${dislikeBump}`} className={`reaction-icon${dislikeBump ? " reaction-drop" : ""}`}>
-          <ThumbsDown size={15} />
+          <ThumbsDown size={17} />
           {disliked && (
             <span className="reaction-tick" aria-hidden="true">
-              <Check size={8} />
+              <Check size={10} />
             </span>
           )}
         </span>
@@ -566,7 +566,7 @@ const TurnActions = memo(function TurnActions({
         title={canRetry ? "Retry response" : "Only the latest turn can be retried"}
         aria-label="Retry response"
       >
-        <RotateCw size={15} />
+        <RotateCw size={17} />
       </button>
 
       <div className="turn-action-more">
@@ -580,7 +580,7 @@ const TurnActions = memo(function TurnActions({
           title="More options"
           aria-label="More options"
         >
-          <Ellipsis size={15} />
+          <Ellipsis size={17} />
         </button>
       </div>
 
@@ -616,7 +616,7 @@ const TurnActions = memo(function TurnActions({
               onClick={() => void copy(input, "input")}
               disabled={!input}
             >
-              {copiedItem === "input" ? <Check size={13} /> : <Copy size={13} />}
+              {copiedItem === "input" ? <Check size={15} /> : <Copy size={15} />}
               {copiedItem === "input" ? "Copied" : "Copy input prompt"}
             </button>
             <button
@@ -626,7 +626,7 @@ const TurnActions = memo(function TurnActions({
               onClick={() => void copy(output, "output")}
               disabled={!output}
             >
-              {copiedItem === "output" ? <Check size={13} /> : <Copy size={13} />}
+              {copiedItem === "output" ? <Check size={15} /> : <Copy size={15} />}
               {copiedItem === "output" ? "Copied" : "Copy output"}
             </button>
             <button
@@ -636,7 +636,7 @@ const TurnActions = memo(function TurnActions({
               onClick={() => void copy(turnText, "turn")}
               disabled={!turnText}
             >
-              {copiedItem === "turn" ? <Check size={13} /> : <Copy size={13} />}
+              {copiedItem === "turn" ? <Check size={15} /> : <Copy size={15} />}
               {copiedItem === "turn" ? "Copied" : "Copy turn"}
             </button>
           </div>,

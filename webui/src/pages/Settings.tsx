@@ -80,12 +80,12 @@ function HeaderEditor({ pairs, onChange }: { pairs: HeaderPair[]; onChange: (pai
             title="Remove header"
             onClick={() => onChange(pairs.filter((_, i) => i !== index))}
           >
-            <X size={13} />
+            <X size={15} />
           </button>
         </div>
       ))}
       <button className="btn" onClick={() => onChange([...pairs, { key: "", value: "" }])}>
-        <Plus size={13} /> Add header
+        <Plus size={15} /> Add header
       </button>
     </div>
   );
@@ -252,7 +252,7 @@ function ModelRow({
             toggleEditing();
           }}
         >
-          <ChevronRight size={12} className={editing ? "rot90" : ""} />
+          <ChevronRight size={14} className={editing ? "rot90" : ""} />
         </button>
         {model.source === "manual" ? (
           <button
@@ -263,10 +263,10 @@ function ModelRow({
               void remove();
             }}
           >
-            <Trash2 size={12} />
+            <Trash2 size={14} />
           </button>
         ) : null}
-        {selected && <Check size={13} />}
+        {selected && <Check size={15} />}
       </div>
       {editing && (
         <div className="section-body" style={{ borderTop: 0, paddingTop: 4 }} onClick={(e) => e.stopPropagation()}>
@@ -436,7 +436,7 @@ function ProviderCard({
           </span>
         </div>
         <span className="model-meta">{provider.modelCount ? `${provider.modelCount} models` : "no models"}</span>
-        <ChevronRight size={14} className={`provider-chevron${open ? " rot90" : ""}`} />
+        <ChevronRight size={16} className={`provider-chevron${open ? " rot90" : ""}`} />
       </div>
 
       {open && (
@@ -445,7 +445,7 @@ function ProviderCard({
           <div className="provider-links">
             {provider.docsUrl && (
               <a className="provider-docs-link" href={provider.docsUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
-                Documentation <ExternalLink size={12} />
+                Documentation <ExternalLink size={14} />
               </a>
             )}
             {provider.isCustom && <span className="provider-domain">{providerDomain(provider) || "custom endpoint"}</span>}
@@ -463,7 +463,7 @@ function ProviderCard({
               {savingKey ? "Saving…" : "Save"}
             </button>
             <button className="btn" disabled={loading} onClick={() => void load(true)}>
-              <RefreshCw size={13} /> Fetch models
+              <RefreshCw size={15} /> Fetch models
             </button>
           </div>
 
@@ -492,11 +492,11 @@ function ProviderCard({
           )}
 
           <div className="search">
-            <Search size={14} />
+            <Search size={16} />
             <input value={modelQuery} onChange={(e) => setModelQuery(e.target.value)} placeholder={`Search models in ${provider.name}…`} />
             {modelQuery && (
               <button className="icon-btn" onClick={() => setModelQuery("")}>
-                <X size={12} />
+                <X size={14} />
               </button>
             )}
           </div>
@@ -677,7 +677,7 @@ export function SettingsPage({ onChanged }: Props) {
     <div className="settings-page">
       <header className="settings-topbar">
         <button className="settings-back" onClick={() => navigate(-1)} title="Back">
-          <ArrowLeft size={15} />
+          <ArrowLeft size={17} />
           <span>Back</span>
         </button>
         <div className="settings-heading">
@@ -693,16 +693,16 @@ export function SettingsPage({ onChanged }: Props) {
         <nav className="settings-nav">
           <div className="settings-nav-label">Settings</div>
           <button className={`settings-nav-item${tab === "models" ? " active" : ""}`} onClick={() => setTab("models")}>
-            <Layers size={15} />
+            <Layers size={17} />
             <span>Models</span>
             <span className="settings-nav-count">{providers.length}</span>
           </button>
           <button className={`settings-nav-item${tab === "preferences" ? " active" : ""}`} onClick={() => setTab("preferences")}>
-            <SlidersHorizontal size={15} />
+            <SlidersHorizontal size={17} />
             <span>Preferences</span>
           </button>
           <button className={`settings-nav-item${tab === "about" ? " active" : ""}`} onClick={() => setTab("about")}>
-            <Info size={15} />
+            <Info size={17} />
             <span>About</span>
           </button>
           <div className="settings-nav-foot">
@@ -740,11 +740,11 @@ export function SettingsPage({ onChanged }: Props) {
               </div>
 
               <div className="search">
-                <Search size={14} />
+                <Search size={16} />
                 <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search providers…" />
                 {query && (
                   <button className="icon-btn" onClick={() => setQuery("")} title="Clear search">
-                    <X size={12} />
+                    <X size={14} />
                   </button>
                 )}
               </div>

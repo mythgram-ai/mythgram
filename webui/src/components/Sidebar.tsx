@@ -157,9 +157,9 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
         tabIndex={0}
         title={session.title}
       >
-        <MessageSquare size={15} className="session-icon" />
+        <MessageSquare size={17} className="session-icon" />
         <span className="session-title">{session.title || "New chat"}</span>
-        {isPinned && <Pin size={12} className="pin-mark" />}
+        {isPinned && <Pin size={14} className="pin-mark" />}
         <span className="session-time">{timeAgo(session.updatedAt)}</span>
         <button
           className="session-more"
@@ -189,7 +189,7 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
           }}
           onKeyDown={(e) => e.stopPropagation()}
         >
-          <Ellipsis size={15} />
+          <Ellipsis size={17} />
         </button>
       </div>
     );
@@ -208,13 +208,13 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
           aria-label="New chat"
           onClick={goHome}
         >
-          <House size={16} />
+          <House size={19} />
         </button>
 
         <div className="rail-spacer" />
 
         <button className="rail-btn" data-label="Open sidebar" aria-label="Open sidebar" onClick={() => setOpen(true)}>
-          <PanelLeft size={16} />
+          <PanelLeft size={19} />
         </button>
         <button
           className={`rail-btn${location.pathname === "/settings" ? " active" : ""}`}
@@ -222,7 +222,7 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
           aria-label="Settings"
           onClick={openSettings}
         >
-          <Settings size={16} />
+          <Settings size={19} />
         </button>
       </div>
 
@@ -233,13 +233,13 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
             <span>mythgram</span>
           </div>
           <button className="icon-btn" onClick={() => setOpen(false)} title="Close sidebar">
-            <X size={14} />
+            <X size={16} />
           </button>
         </div>
 
         <button className="new-chat" onClick={goHome}>
           <span className="new-chat-label">
-            <Plus size={14} /> New chat
+            <Plus size={16} /> New chat
           </span>
           <span className="kbd">⌘K</span>
         </button>
@@ -262,10 +262,10 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
 
         <div className="sidebar-footer">
           <button className="sidebar-action" onClick={() => setOpen(false)}>
-            <PanelLeft size={16} /> Collapse sidebar
+            <PanelLeft size={19} /> Collapse sidebar
           </button>
           <button className={`sidebar-action${location.pathname === "/settings" ? " active" : ""}`} onClick={openSettings}>
-            <Settings size={16} /> Settings
+            <Settings size={19} /> Settings
           </button>
         </div>
       </div>

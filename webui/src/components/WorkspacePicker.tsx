@@ -54,7 +54,7 @@ export function WorkspacePicker({ current, onPick, onClose }: Props) {
     <div className="popover" onClick={(e) => e.stopPropagation()}>
       <div className="popover-head">
         <button className="icon-btn" disabled={!listing?.parent} onClick={() => listing?.parent && setPath(listing.parent)} title="Up">
-          <ChevronRight className="up" size={14} />
+          <ChevronRight className="up" size={16} />
         </button>
         <div className="path" title={listing?.path ?? path}>
           {listing?.path ?? path}
@@ -70,9 +70,9 @@ export function WorkspacePicker({ current, onPick, onClose }: Props) {
         {listing?.dirs.length === 0 && <div className="empty">No subfolders</div>}
         {listing?.dirs.map((dir) => (
           <button key={dir.path} className="dir" onClick={() => setPath(dir.path)} title={dir.path}>
-            <Folder size={14} />
+            <Folder size={16} />
             <span className="name">{dir.name}</span>
-            <ChevronRight size={12} />
+            <ChevronRight size={14} />
           </button>
         ))}
       </div>
@@ -98,7 +98,7 @@ export function WorkspacePicker({ current, onPick, onClose }: Props) {
       ) : (
         <div className="spread">
           <button className="btn" onClick={() => setCreating(true)}>
-            <Plus size={13} /> New folder
+            <Plus size={15} /> New folder
           </button>
           <div style={{ display: "flex", gap: 8 }}>
             <button className="btn" onClick={setDefault} title="Set as the default workspace for new chats">

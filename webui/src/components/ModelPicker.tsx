@@ -65,12 +65,12 @@ export function ModelPicker({ providerId, providerName, currentModelId, onPick, 
           <div className="model-picker-sub">{providerName || providerId || "No provider selected"}</div>
         </div>
         <button className="icon-btn" onClick={onClose} title="Close">
-          <X size={14} />
+          <X size={16} />
         </button>
       </div>
 
       <div className="search">
-        <Search size={14} />
+        <Search size={16} />
         <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search models…" />
       </div>
 
@@ -109,7 +109,7 @@ export function ModelPicker({ providerId, providerName, currentModelId, onPick, 
                   {model.maxOutput ? <span>{formatTokens(model.maxOutput)} out</span> : null}
                   {model.vision ? <span>vision</span> : null}
                 </span>
-                {selected && <Check size={13} />}
+                {selected && <Check size={15} />}
               </button>
             );
           })

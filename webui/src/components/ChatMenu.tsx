@@ -58,7 +58,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
       title={`Copy ${label}`}
       aria-label={`Copy ${label}`}
     >
-      {copied ? <Check size={12} /> : <Copy size={12} />}
+      {copied ? <Check size={14} /> : <Copy size={14} />}
     </button>
   );
 }
@@ -173,7 +173,7 @@ export function ChatMenu({ session, pinned, providerName, top, left, onClose, on
           )}
         </div>
         <button className="chat-menu-close" onClick={onClose} title="Close" aria-label="Close">
-          <X size={14} />
+          <X size={16} />
         </button>
       </div>
 
@@ -256,13 +256,13 @@ export function ChatMenu({ session, pinned, providerName, top, left, onClose, on
                 setError(null);
               }}
             >
-              <Pencil size={14} /> Rename
+              <Pencil size={16} /> Rename
             </button>
             <button className="chat-menu-item" onClick={() => void togglePin()}>
-              <Pin size={14} /> {pinned ? "Unpin" : "Pin"}
+              <Pin size={16} /> {pinned ? "Unpin" : "Pin"}
             </button>
             <button className="chat-menu-item danger" onClick={onDelete}>
-              <Trash2 size={14} /> Delete
+              <Trash2 size={16} /> Delete
             </button>
           </div>
         </>

@@ -93,7 +93,7 @@ export function ContextDashboard({
         aria-controls={open ? popId : undefined}
         onClick={() => setOpen((value) => !value)}
       >
-        <Gauge size={16} />
+        <Gauge size={19} />
       </button>
 
       {open && (

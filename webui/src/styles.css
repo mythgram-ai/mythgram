@@ -88,6 +88,11 @@ button {
   cursor: pointer;
 }
 
+svg.lucide {
+  flex: none;
+  stroke-width: 2.75;
+}
+
 input,
 textarea,
 select {
@@ -235,9 +240,9 @@ a:hover {
 }
 
 .rail-btn svg {
-  width: 16px;
-  height: 16px;
-  stroke-width: 1.75;
+  width: 19px;
+  height: 19px;
+  stroke-width: 2.75;
 }
 
 .rail-btn::after {
@@ -448,14 +453,14 @@ a:hover {
 
 .pin-mark {
   flex: none;
-  color: var(--faint);
-  opacity: 0.9;
-  stroke-width: 2;
+  color: var(--muted);
+  opacity: 1;
+  stroke-width: 2.75;
 }
 
 .session-icon {
   flex: none;
-  opacity: 0.72;
+  opacity: 0.9;
   transition: opacity 0.12s;
 }
 
@@ -481,12 +486,12 @@ a:hover {
 .session-more {
   display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex: none;
   border-radius: 5px;
-  color: var(--faint);
-  opacity: 0.65;
+  color: var(--muted);
+  opacity: 1;
   transition: background 0.12s, color 0.12s, opacity 0.12s;
 }
 
@@ -686,8 +691,8 @@ a:hover {
   display: grid;
   place-items: center;
   border-radius: 6px;
-  color: var(--faint);
-  opacity: 0.55;
+  color: var(--muted);
+  opacity: 1;
   transition: background 0.12s, color 0.12s, opacity 0.12s;
 }
 
@@ -728,7 +733,7 @@ a:hover {
 
 .chat-menu-item svg {
   flex: none;
-  opacity: 0.8;
+  opacity: 1;
 }
 
 .chat-menu-item:hover {
@@ -1182,9 +1187,9 @@ button.chip:hover {
 }
 
 .send-btn svg {
-  width: 16px;
-  height: 16px;
-  stroke-width: 2;
+  width: 19px;
+  height: 19px;
+  stroke-width: 2.75;
 }
 
 /* ---------- chat shell ---------- */
@@ -1241,7 +1246,7 @@ button.chip:hover {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  color: var(--muted);
+  color: var(--fg);
   background: transparent;
   transition: background 0.15s, color 0.15s;
 }
@@ -1657,7 +1662,7 @@ button.chip:hover {
   align-items: center;
   gap: 1px;
   margin-top: -4px;
-  opacity: 0.72;
+  opacity: 1;
   transition: opacity 0.14s ease;
 }
 
@@ -1667,12 +1672,12 @@ button.chip:hover {
 }
 
 .turn-action {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   display: grid;
   place-items: center;
   border-radius: 7px;
-  color: var(--faint);
+  color: var(--muted);
   transition: background 0.12s ease, color 0.12s ease;
 }
 
@@ -1716,8 +1721,8 @@ button.chip:hover {
 
 .reaction-icon {
   position: relative;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   display: grid;
   place-items: center;
 }
@@ -1910,7 +1915,7 @@ button.chip:hover {
 
 .turn-menu-item svg {
   flex: none;
-  opacity: 0.8;
+  opacity: 1;
 }
 
 .turn-menu-item:hover {
@@ -2258,15 +2263,15 @@ button.chip:hover {
 .tool-file-glyph {
   display: inline-grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex: none;
   font-size: 14px;
   line-height: 1;
 }
 
 .tool-file-glyph > svg {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .tool-value {
@@ -2813,7 +2818,7 @@ button.chip:hover {
 
 .settings-nav-item svg {
   flex: none;
-  opacity: 0.8;
+  opacity: 1;
 }
 
 .settings-nav-item.active svg {

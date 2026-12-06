@@ -109,7 +109,7 @@ export function ProviderLink({ provider, size = 30 }: { provider: ProviderLogoSo
     >
       <ProviderLogo provider={provider} size={size} />
       <span className="provider-logo-external" aria-hidden="true">
-        <ExternalLink size={8} />
+        <ExternalLink size={10} />
       </span>
     </a>
   );
