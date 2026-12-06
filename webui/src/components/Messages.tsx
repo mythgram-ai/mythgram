@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { getClassWithColor } from "file-icons-js";
 import type { MessageView, ToolCallView } from "../lib/types.ts";
@@ -11,6 +11,7 @@ import {
   Brain,
   Check,
   ChevronDown,
+  Clock,
   Copy,
   Ellipsis,
   File,
@@ -296,16 +297,71 @@ const ToolCall = memo(function ToolCall({ call }: { call: ToolCallView }) {
 
 
 const UserMessage = memo(function UserMessage({ message }: { message: MessageView }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const metaId = useId();
+  const timer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timer.current) window.clearTimeout(timer.current);
+    };
+  }, []);
+
+  const copyPrompt = async () => {
+    if (!message.text) return;
+    if (!(await copyText(message.text))) return;
+    setCopied(true);
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCopied(false), 1500);
+  };
+
   return (
-    <div className="msg user" data-message-id={message.id}>
-      <div className="user-text">{message.text}</div>
-      {message.attachments && message.attachments.length > 0 && (
-        <div className="attachments" style={{ justifyContent: "flex-end" }}>
-          {message.attachments.map((a) => (
-            <span key={a.id} className="attachment" title={a.path}>
-              {a.name}
-            </span>
-          ))}
+    <div className={`msg user${open ? " meta-open" : ""}`} data-message-id={message.id}>
+      <div
+        className="user-hit"
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        aria-controls={metaId}
+        title={open ? "Hide send time" : "Show send time and copy prompt"}
+        onClick={() => {
+          if (window.getSelection()?.toString()) return;
+          setOpen((value) => !value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          setOpen((value) => !value);
+        }}
+      >
+        <div className="user-text">{message.text}</div>
+        {message.attachments && message.attachments.length > 0 && (
+          <div className="attachments" style={{ justifyContent: "flex-end" }}>
+            {message.attachments.map((a) => (
+              <span key={a.id} className="attachment" title={a.path}>
+                {a.name}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      {open && (
+        <div className="user-meta" id={metaId}>
+          <span className="message-meta-time">
+            <Clock size={12} aria-hidden="true" /> Sent {formatDateTime(message.createdAt)}
+          </span>
+          <button
+            type="button"
+            className={`message-copy${copied ? " copied" : ""}`}
+            onClick={() => void copyPrompt()}
+            disabled={!message.text}
+            title={copied ? "Prompt copied" : "Copy prompt"}
+            aria-label={copied ? "Prompt copied" : "Copy prompt"}
+          >
+            {copied ? <Check size={12} /> : <Copy size={12} />}
+            {copied ? "Copied" : "Copy prompt"}
+          </button>
         </div>
       )}
     </div>
@@ -321,7 +377,7 @@ function formatDuration(ms: number): string {
   return rest ? `${minutes}m ${rest}s` : `${minutes}m`;
 }
 
-function formatDateTime(ts?: number): string {
+function formatDateTime(ts?: number | null): string {
   if (!ts) return "—";
   return new Date(ts).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
@@ -387,7 +443,15 @@ const Thought = memo(function Thought({ message }: { message: MessageView }) {
   );
 });
 
-const AssistantMessage = memo(function AssistantMessage({ message, streaming }: { message: MessageView; streaming: boolean }) {
+const AssistantMessage = memo(function AssistantMessage({
+  message,
+  streaming,
+  onMetaToggle,
+}: {
+  message: MessageView;
+  streaming: boolean;
+  onMetaToggle?: () => void;
+}) {
   const hasText = message.text.trim().length > 0;
 
   if (!hasText && !message.reasoning && !message.toolCalls?.length && !message.error) return null;
@@ -399,7 +463,16 @@ const AssistantMessage = memo(function AssistantMessage({ message, streaming }: 
       {message.toolCalls?.map((call) => <ToolCall key={call.id} call={call} />)}
 
       {hasText && (
-        <div className="assistant-body">
+        <div
+          className="assistant-body"
+          title="Click to show completion time"
+          onClick={(event) => {
+            const target = event.target as HTMLElement;
+            if (target.closest("a, button, input, textarea, select, [role='button']")) return;
+            if (window.getSelection()?.toString()) return;
+            onMetaToggle?.();
+          }}
+        >
           <Markdown text={message.text} streaming={streaming} />
         </div>
       )}
@@ -413,14 +486,20 @@ const TurnActions = memo(function TurnActions({
   input,
   output,
   createdAt,
+  endedAt,
   workingMs,
+  metaOpen,
+  stopped,
   canRetry,
   onRetry,
 }: {
   input: string;
   output: string;
   createdAt?: number;
+  endedAt?: number | null;
   workingMs: number | null;
+  metaOpen?: boolean;
+  stopped?: boolean;
   canRetry: boolean;
   onRetry: () => void;
 }) {
@@ -503,6 +582,15 @@ const TurnActions = memo(function TurnActions({
 
   return (
     <div className="turn-actions">
+      {metaOpen && (
+        <div className="turn-actions-meta">
+          <Clock size={12} aria-hidden="true" />
+          <span>
+            {stopped ? "Stopped" : "Completed"} <strong>{formatDateTime(endedAt)}</strong>
+          </span>
+          {workingMs != null && <span className="turn-actions-worked">· worked {formatDuration(workingMs)}</span>}
+        </div>
+      )}
       <button
         type="button"
         className={`turn-action${copied ? " success" : ""}`}
@@ -600,6 +688,10 @@ const TurnActions = memo(function TurnActions({
                 <strong>{formatDateTime(createdAt)}</strong>
               </div>
               <div className="turn-menu-row">
+                <span>{stopped ? "Stopped" : "Completed"}</span>
+                <strong>{formatDateTime(endedAt)}</strong>
+              </div>
+              <div className="turn-menu-row">
                 <span>Worked</span>
                 <strong>{workingMs == null ? "—" : formatDuration(workingMs)}</strong>
               </div>
@@ -670,6 +762,8 @@ function AssistantTurn({
   canRetry?: boolean;
   onRetry?: () => void;
 }) {
+  const [metaOpen, setMetaOpen] = useState(false);
+  const toggleMeta = useCallback(() => setMetaOpen((value) => !value), []);
   const visible = messages.filter((message) => !message.superseded);
   const stopped = visible.some((message) => message.done && message.aborted);
   const first = visible[0];
@@ -694,7 +788,12 @@ function AssistantTurn({
       {visible.length > 0 && (
         <div className="assistant-turn-body">
           {visible.map((message) => (
-            <AssistantMessage key={message.id} message={message} streaming={message.id === streamingId} />
+            <AssistantMessage
+              key={message.id}
+              message={message}
+              streaming={message.id === streamingId}
+              onMetaToggle={toggleMeta}
+            />
           ))}
         </div>
       )}
@@ -706,7 +805,10 @@ function AssistantTurn({
           input={input}
           output={output}
           createdAt={createdAt}
+          endedAt={endedAt}
           workingMs={workingMs}
+          metaOpen={metaOpen}
+          stopped={stopped}
           canRetry={Boolean(canRetry)}
           onRetry={onRetry ?? (() => {})}
         />

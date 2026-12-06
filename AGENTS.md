@@ -501,7 +501,9 @@ Single source of truth for one session's view.
 * `Messages.tsx` — one Mythgram brand per user turn (consecutive assistant messages are grouped), assistant
   content, inline tool rows, error text, and one animated Working indicator while the turn is active: a
   small fast-rotating blue/cyan mesh orb with a cyan pulse ring, white flash, and metallic text shine. No
-  per-tool branding, spinner, dots, or streaming caret.
+  per-tool branding, spinner, dots, or streaming caret. Clicking a user prompt reveals its sent date/time
+  and a Copy prompt button below the block; clicking assistant text reveals the completion date/time and
+  worked duration above the finished-turn action row.
 * Tool calls are inline disclosures, never cards: leading tool glyph → monospace tool name → target
   (basename only, truncated with the full value in `title`) → optional diff/count metric. Opening replaces
   the leading glyph with a chevron and reveals a quiet left-rail detail with arguments/output. Running rows
@@ -509,9 +511,11 @@ Single source of truth for one session's view.
   `file-icons-js` via `getClassWithColor` so their original color classes survive; never force a
   `color` on `.tool-file-glyph` and never render absolute paths in the collapsed row.
 * Finished turns end with a quiet action row: copy (green check on success), like, dislike (both animate
-  and mark the chosen reaction with a check), retry (latest turn only), and a `…` menu with sent date/time, working time, output size, and copy
-  input/output/turn. Retry posts `/api/sessions/:id/retry`; the `retry` event marks old assistant
-  rows `superseded` so the transcript keeps the append-only event log but renders only the new answer.
+  and mark the chosen reaction with a check), retry (latest turn only), and a `…` menu with sent/completed
+  date/time, working time, output size, and copy input/output/turn. The completion time also appears above
+  the action row when assistant text is clicked. Retry posts `/api/sessions/:id/retry`; the `retry` event
+  marks old assistant rows `superseded` so the transcript keeps the append-only event log but renders only
+  the new answer.
 * Reasoning is an inline disclosure (`Thought`), not `<details>` or a card: brain icon when closed,
   chevron when open, live duration (`Thought for 3s` → `Thought for 1m 3s`), auto-open on the first
   reasoning delta, auto-close when reasoning ends, and an animated text shine only while reasoning is
