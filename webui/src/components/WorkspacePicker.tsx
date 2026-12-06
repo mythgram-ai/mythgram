@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api.ts";
 import type { DirListing } from "../lib/types.ts";
-import { IconChevron, IconFolder, IconPlus } from "./Icons.tsx";
+import { ChevronRight, Folder, Plus } from "lucide-react";
 
 interface Props {
   current: string;
@@ -54,7 +54,7 @@ export function WorkspacePicker({ current, onPick, onClose }: Props) {
     <div className="popover" onClick={(e) => e.stopPropagation()}>
       <div className="popover-head">
         <button className="icon-btn" disabled={!listing?.parent} onClick={() => listing?.parent && setPath(listing.parent)} title="Up">
-          <IconChevron className="up" size={14} />
+          <ChevronRight className="up" size={14} />
         </button>
         <div className="path" title={listing?.path ?? path}>
           {listing?.path ?? path}
@@ -70,9 +70,9 @@ export function WorkspacePicker({ current, onPick, onClose }: Props) {
         {listing?.dirs.length === 0 && <div className="empty">No subfolders</div>}
         {listing?.dirs.map((dir) => (
           <button key={dir.path} className="dir" onClick={() => setPath(dir.path)} title={dir.path}>
-            <IconFolder size={14} />
+            <Folder size={14} />
             <span className="name">{dir.name}</span>
-            <IconChevron size={12} />
+            <ChevronRight size={12} />
           </button>
         ))}
       </div>
@@ -98,7 +98,7 @@ export function WorkspacePicker({ current, onPick, onClose }: Props) {
       ) : (
         <div className="spread">
           <button className="btn" onClick={() => setCreating(true)}>
-            <IconPlus size={13} /> New folder
+            <Plus size={13} /> New folder
           </button>
           <div style={{ display: "flex", gap: 8 }}>
             <button className="btn" onClick={setDefault} title="Set as the default workspace for new chats">

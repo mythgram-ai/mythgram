@@ -3,19 +3,19 @@ import { useNavigate } from "react-router-dom";
 import { api, formatPrice, formatTokens } from "../lib/api.ts";
 import type { ModelInfo, ProviderSummary, Settings } from "../lib/types.ts";
 import {
-  IconArrowLeft,
-  IconCheck,
-  IconChevron,
-  IconExternal,
-  IconInfo,
-  IconLayers,
-  IconPlus,
-  IconRefresh,
-  IconSearch,
-  IconSliders,
-  IconTrash,
-  IconX,
-} from "../components/Icons.tsx";
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  ExternalLink,
+  Info,
+  Layers,
+  Plus,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from "lucide-react";
 import { WorkspacePicker } from "../components/WorkspacePicker.tsx";
 import { ProviderLink, providerDomain } from "../components/ProviderLogo.tsx";
 
@@ -80,12 +80,12 @@ function HeaderEditor({ pairs, onChange }: { pairs: HeaderPair[]; onChange: (pai
             title="Remove header"
             onClick={() => onChange(pairs.filter((_, i) => i !== index))}
           >
-            <IconX size={13} />
+            <X size={13} />
           </button>
         </div>
       ))}
       <button className="btn" onClick={() => onChange([...pairs, { key: "", value: "" }])}>
-        <IconPlus size={13} /> Add header
+        <Plus size={13} /> Add header
       </button>
     </div>
   );
@@ -252,7 +252,7 @@ function ModelRow({
             toggleEditing();
           }}
         >
-          <IconChevron size={12} className={editing ? "rot90" : ""} />
+          <ChevronRight size={12} className={editing ? "rot90" : ""} />
         </button>
         {model.source === "manual" ? (
           <button
@@ -263,10 +263,10 @@ function ModelRow({
               void remove();
             }}
           >
-            <IconTrash size={12} />
+            <Trash2 size={12} />
           </button>
         ) : null}
-        {selected && <IconCheck size={13} />}
+        {selected && <Check size={13} />}
       </div>
       {editing && (
         <div className="section-body" style={{ borderTop: 0, paddingTop: 4 }} onClick={(e) => e.stopPropagation()}>
@@ -436,7 +436,7 @@ function ProviderCard({
           </span>
         </div>
         <span className="model-meta">{provider.modelCount ? `${provider.modelCount} models` : "no models"}</span>
-        <IconChevron size={14} className={`provider-chevron${open ? " rot90" : ""}`} />
+        <ChevronRight size={14} className={`provider-chevron${open ? " rot90" : ""}`} />
       </div>
 
       {open && (
@@ -445,7 +445,7 @@ function ProviderCard({
           <div className="provider-links">
             {provider.docsUrl && (
               <a className="provider-docs-link" href={provider.docsUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
-                Documentation <IconExternal size={12} />
+                Documentation <ExternalLink size={12} />
               </a>
             )}
             {provider.isCustom && <span className="provider-domain">{providerDomain(provider) || "custom endpoint"}</span>}
@@ -463,7 +463,7 @@ function ProviderCard({
               {savingKey ? "Saving…" : "Save"}
             </button>
             <button className="btn" disabled={loading} onClick={() => void load(true)}>
-              <IconRefresh size={13} /> Fetch models
+              <RefreshCw size={13} /> Fetch models
             </button>
           </div>
 
@@ -492,11 +492,11 @@ function ProviderCard({
           )}
 
           <div className="search">
-            <IconSearch />
+            <Search size={14} />
             <input value={modelQuery} onChange={(e) => setModelQuery(e.target.value)} placeholder={`Search models in ${provider.name}…`} />
             {modelQuery && (
               <button className="icon-btn" onClick={() => setModelQuery("")}>
-                <IconX size={12} />
+                <X size={12} />
               </button>
             )}
           </div>
@@ -677,7 +677,7 @@ export function SettingsPage({ onChanged }: Props) {
     <div className="settings-page">
       <header className="settings-topbar">
         <button className="settings-back" onClick={() => navigate(-1)} title="Back">
-          <IconArrowLeft size={15} />
+          <ArrowLeft size={15} />
           <span>Back</span>
         </button>
         <div className="settings-heading">
@@ -693,16 +693,16 @@ export function SettingsPage({ onChanged }: Props) {
         <nav className="settings-nav">
           <div className="settings-nav-label">Settings</div>
           <button className={`settings-nav-item${tab === "models" ? " active" : ""}`} onClick={() => setTab("models")}>
-            <IconLayers size={15} />
+            <Layers size={15} />
             <span>Models</span>
             <span className="settings-nav-count">{providers.length}</span>
           </button>
           <button className={`settings-nav-item${tab === "preferences" ? " active" : ""}`} onClick={() => setTab("preferences")}>
-            <IconSliders size={15} />
+            <SlidersHorizontal size={15} />
             <span>Preferences</span>
           </button>
           <button className={`settings-nav-item${tab === "about" ? " active" : ""}`} onClick={() => setTab("about")}>
-            <IconInfo size={15} />
+            <Info size={15} />
             <span>About</span>
           </button>
           <div className="settings-nav-foot">
@@ -740,11 +740,11 @@ export function SettingsPage({ onChanged }: Props) {
               </div>
 
               <div className="search">
-                <IconSearch />
+                <Search size={14} />
                 <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search providers…" />
                 {query && (
                   <button className="icon-btn" onClick={() => setQuery("")} title="Clear search">
-                    <IconX size={12} />
+                    <X size={12} />
                   </button>
                 )}
               </div>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, formatTokens } from "../lib/api.ts";
 import type { ModelInfo } from "../lib/types.ts";
-import { IconCheck, IconSearch, IconX } from "./Icons.tsx";
+import { Check, Search, X } from "lucide-react";
 
 interface Props {
   providerId: string | null;
@@ -65,12 +65,12 @@ export function ModelPicker({ providerId, providerName, currentModelId, onPick, 
           <div className="model-picker-sub">{providerName || providerId || "No provider selected"}</div>
         </div>
         <button className="icon-btn" onClick={onClose} title="Close">
-          <IconX size={14} />
+          <X size={14} />
         </button>
       </div>
 
       <div className="search">
-        <IconSearch size={14} />
+        <Search size={14} />
         <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search models…" />
       </div>
 
@@ -109,7 +109,7 @@ export function ModelPicker({ providerId, providerName, currentModelId, onPick, 
                   {model.maxOutput ? <span>{formatTokens(model.maxOutput)} out</span> : null}
                   {model.vision ? <span>vision</span> : null}
                 </span>
-                {selected && <IconCheck size={13} />}
+                {selected && <Check size={13} />}
               </button>
             );
           })

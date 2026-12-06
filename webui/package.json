@@ -12,6 +12,7 @@
     "dompurify": "^3.3.1",
     "file-icons-js": "^1.1.0",
     "highlight.js": "^11.11.1",
+    "lucide-react": "^1.88.0",
     "marked": "^17.0.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

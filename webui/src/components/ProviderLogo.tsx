@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { IconExternal } from "./Icons.tsx";
+import { ExternalLink } from "lucide-react";
 
 export interface ProviderLogoSource {
   name: string;
@@ -109,7 +109,7 @@ export function ProviderLink({ provider, size = 30 }: { provider: ProviderLogoSo
     >
       <ProviderLogo provider={provider} size={size} />
       <span className="provider-logo-external" aria-hidden="true">
-        <IconExternal size={8} />
+        <ExternalLink size={8} />
       </span>
     </a>
   );

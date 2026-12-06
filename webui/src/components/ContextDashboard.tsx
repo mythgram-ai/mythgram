@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { formatTokens } from "../lib/api.ts";
-import { IconContext } from "./Icons.tsx";
+import { Gauge } from "lucide-react";
 
 interface Props {
   used: number;
@@ -93,7 +93,7 @@ export function ContextDashboard({
         aria-controls={open ? popId : undefined}
         onClick={() => setOpen((value) => !value)}
       >
-        <IconContext size={16} />
+        <Gauge size={16} />
       </button>
 
       {open && (

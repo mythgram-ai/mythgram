@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import type { SessionSummary, SettingsResponse } from "../lib/types.ts";
 import { api } from "../lib/api.ts";
 import { ChatMenu } from "./ChatMenu.tsx";
-import { IconChat, IconHome, IconMore, IconPin, IconPlus, IconSettings, IconSidebar, IconX } from "./Icons.tsx";
+import { Ellipsis, House, MessageSquare, PanelLeft, Pin, Plus, Settings, X } from "lucide-react";
 import { Logo } from "./Logo.tsx";
 
 interface Props {
@@ -157,9 +157,9 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
         tabIndex={0}
         title={session.title}
       >
-        <IconChat size={15} className="session-icon" />
+        <MessageSquare size={15} className="session-icon" />
         <span className="session-title">{session.title || "New chat"}</span>
-        {isPinned && <IconPin size={12} className="pin-mark" />}
+        {isPinned && <Pin size={12} className="pin-mark" />}
         <span className="session-time">{timeAgo(session.updatedAt)}</span>
         <button
           className="session-more"
@@ -189,7 +189,7 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
           }}
           onKeyDown={(e) => e.stopPropagation()}
         >
-          <IconMore size={15} />
+          <Ellipsis size={15} />
         </button>
       </div>
     );
@@ -208,13 +208,13 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
           aria-label="New chat"
           onClick={goHome}
         >
-          <IconHome size={16} />
+          <House size={16} />
         </button>
 
         <div className="rail-spacer" />
 
         <button className="rail-btn" data-label="Open sidebar" aria-label="Open sidebar" onClick={() => setOpen(true)}>
-          <IconSidebar size={16} />
+          <PanelLeft size={16} />
         </button>
         <button
           className={`rail-btn${location.pathname === "/settings" ? " active" : ""}`}
@@ -222,7 +222,7 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
           aria-label="Settings"
           onClick={openSettings}
         >
-          <IconSettings size={16} />
+          <Settings size={16} />
         </button>
       </div>
 
@@ -233,13 +233,13 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
             <span>mythgram</span>
           </div>
           <button className="icon-btn" onClick={() => setOpen(false)} title="Close sidebar">
-            <IconX size={14} />
+            <X size={14} />
           </button>
         </div>
 
         <button className="new-chat" onClick={goHome}>
           <span className="new-chat-label">
-            <IconPlus size={14} /> New chat
+            <Plus size={14} /> New chat
           </span>
           <span className="kbd">⌘K</span>
         </button>
@@ -262,10 +262,10 @@ export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refresh
 
         <div className="sidebar-footer">
           <button className="sidebar-action" onClick={() => setOpen(false)}>
-            <IconSidebar size={16} /> Collapse sidebar
+            <PanelLeft size={16} /> Collapse sidebar
           </button>
           <button className={`sidebar-action${location.pathname === "/settings" ? " active" : ""}`} onClick={openSettings}>
-            <IconSettings size={16} /> Settings
+            <Settings size={16} /> Settings
           </button>
         </div>
       </div>

@@ -168,7 +168,6 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── ChatMenu.tsx   ← 380px chat-details flyout: status/workspace/provider/model/times/tokens, copy, rename, pin, delete
         │   ├── WorkspacePicker.tsx ← folder browser with absolute paths, "use as default"
         │   ├── Logo.tsx       ← inline masked app mark used by the rail and sidebar
-        │   └── Icons.tsx      ← inline SVG icon set (no icon package)
         ├── lib/
         │   ├── api.ts         ← typed fetch wrapper for every endpoint
         │   ├── clipboard.ts   ← copy helper with a `document.execCommand` fallback
@@ -502,6 +501,8 @@ Preferences handles the active model, default reasoning effort (`default` | `hig
 wide screens.
 
 ### Styling rules
+
+Icons come from `lucide-react`; do not add hand-drawn icon SVGs.
 
 `styles.css` only, CSS variables (`--bg`, `--surface`, `--surface-2`, `--surface-3`, `--line`,
 `--line-strong`, `--fg`, `--muted`, `--faint`, `--hover`, `--active`, `--btn`, …). Palette: background

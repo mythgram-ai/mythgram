@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { SessionSummary } from "../lib/types.ts";
-import { IconCheck, IconCopy, IconPencil, IconPin, IconTrash, IconX } from "./Icons.tsx";
+import { Check, Copy, Pencil, Pin, Trash2, X } from "lucide-react";
 
 interface Props {
   session: SessionSummary;
@@ -58,7 +58,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
       title={`Copy ${label}`}
       aria-label={`Copy ${label}`}
     >
-      {copied ? <IconCheck size={12} /> : <IconCopy size={12} />}
+      {copied ? <Check size={12} /> : <Copy size={12} />}
     </button>
   );
 }
@@ -173,7 +173,7 @@ export function ChatMenu({ session, pinned, providerName, top, left, onClose, on
           )}
         </div>
         <button className="chat-menu-close" onClick={onClose} title="Close" aria-label="Close">
-          <IconX size={14} />
+          <X size={14} />
         </button>
       </div>
 
@@ -256,13 +256,13 @@ export function ChatMenu({ session, pinned, providerName, top, left, onClose, on
                 setError(null);
               }}
             >
-              <IconPencil size={14} /> Rename
+              <Pencil size={14} /> Rename
             </button>
             <button className="chat-menu-item" onClick={() => void togglePin()}>
-              <IconPin size={14} /> {pinned ? "Unpin" : "Pin"}
+              <Pin size={14} /> {pinned ? "Unpin" : "Pin"}
             </button>
             <button className="chat-menu-item danger" onClick={onDelete}>
-              <IconTrash size={14} /> Delete
+              <Trash2 size={14} /> Delete
             </button>
           </div>
         </>

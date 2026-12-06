@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, formatBytes } from "../lib/api.ts";
 import type { Attachment } from "../lib/types.ts";
-import { IconArrowUp, IconFolder, IconPaperclip, IconPlusCircle, IconStop } from "./Icons.tsx";
+import { ArrowUp, CirclePlus, Folder, Paperclip, Square } from "lucide-react";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { ProviderLogo, type ProviderLogoSource } from "./ProviderLogo.tsx";
 import { WorkspacePicker } from "./WorkspacePicker.tsx";
@@ -122,7 +122,7 @@ export function PromptBox({
         <div className="attachments">
           {attachments.map((a) => (
             <span key={a.id} className="attachment" title={a.path}>
-              <IconPaperclip size={12} />
+              <Paperclip size={12} />
               <span>{a.name}</span>
               <span style={{ color: "#5c5c5c" }}>{formatBytes(a.size)}</span>
               <button onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== a.id))} title="Remove">
@@ -170,7 +170,7 @@ export function PromptBox({
             }}
             disabled={uploading}
           >
-            <IconPlusCircle />
+            <CirclePlus size={16} />
           </button>
           {addMenuOpen && (
             <div className="add-menu" role="menu">
@@ -181,7 +181,7 @@ export function PromptBox({
                   fileInput.current?.click();
                 }}
               >
-                <IconPaperclip size={15} />
+                <Paperclip size={15} />
                 <span>Upload file</span>
               </button>
               <button
@@ -191,7 +191,7 @@ export function PromptBox({
                   folderInput.current?.click();
                 }}
               >
-                <IconFolder size={15} />
+                <Folder size={15} />
                 <span>Upload folder</span>
               </button>
             </div>
@@ -209,7 +209,7 @@ export function PromptBox({
             setPickerOpen((open) => !open);
           }}
         >
-          <IconFolder />
+          <Folder size={16} />
         </button>
 
         <button
@@ -234,7 +234,7 @@ export function PromptBox({
           title={busy ? "Stop agent" : "Send message"}
           aria-label={busy ? "Stop agent" : "Send message"}
         >
-          {busy ? <IconStop /> : <IconArrowUp />}
+          {busy ? <Square size={16} fill="currentColor" /> : <ArrowUp size={16} />}
         </button>
       </div>
 

@@ -5,33 +5,33 @@ import type { MessageView, ToolCallView } from "../lib/types.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { Markdown } from "./Markdown.tsx";
 import {
-  IconArchive,
-  IconArchiveOpen,
-  IconBraces,
-  IconBrain,
-  IconCheck,
-  IconChevronDown,
-  IconCopy,
-  IconFile,
-  IconFilePen,
-  IconFilePlus,
-  IconFileSearch,
-  IconFolder,
-  IconFolderTree,
-  IconGlob,
-  IconImage,
-  IconList,
-  IconMore,
-  IconPatch,
-  IconQr,
-  IconRetry,
-  IconScanText,
-  IconTerminal,
-  IconTextSearch,
-  IconThumbDown,
-  IconThumbUp,
-  IconTool,
-} from "./Icons.tsx";
+  Archive,
+  Bandage,
+  Braces,
+  Brain,
+  Check,
+  ChevronDown,
+  Copy,
+  Ellipsis,
+  File,
+  FilePen,
+  FilePlus,
+  FileSearch,
+  Folder,
+  FolderTree,
+  Image,
+  List,
+  Orbit,
+  PackageOpen,
+  QrCode,
+  RotateCw,
+  ScanText,
+  SquareTerminal,
+  TextSearch,
+  ThumbsDown,
+  ThumbsUp,
+  Wrench,
+} from "lucide-react";
 import { Logo } from "./Logo.tsx";
 
 function prettyArgs(args: string): string {
@@ -101,37 +101,37 @@ function replaceOccurrences(output: string | undefined): number {
 function ToolGlyph({ name, size = 14 }: { name: string; size?: number }) {
   switch (name) {
     case "file_write":
-      return <IconFilePlus size={size} />;
+      return <FilePlus size={size} />;
     case "file_read":
-      return <IconFileSearch size={size} />;
+      return <FileSearch size={size} />;
     case "file_list":
-      return <IconList size={size} />;
+      return <List size={size} />;
     case "shall_tool":
-      return <IconTerminal size={size} />;
+      return <SquareTerminal size={size} />;
     case "read_directory":
-      return <IconFolderTree size={size} />;
+      return <FolderTree size={size} />;
     case "str_replace":
-      return <IconFilePen size={size} />;
+      return <FilePen size={size} />;
     case "read_image":
-      return <IconImage size={size} />;
+      return <Image size={size} />;
     case "fetch_text_from_image":
-      return <IconScanText size={size} />;
+      return <ScanText size={size} />;
     case "scan_qr_code":
-      return <IconQr size={size} />;
+      return <QrCode size={size} />;
     case "glob":
-      return <IconGlob size={size} />;
+      return <Orbit size={size} />;
     case "grep":
-      return <IconTextSearch size={size} />;
+      return <TextSearch size={size} />;
     case "astgrep":
-      return <IconBraces size={size} />;
+      return <Braces size={size} />;
     case "archive_files":
-      return <IconArchive size={size} />;
+      return <Archive size={size} />;
     case "extract_archive":
-      return <IconArchiveOpen size={size} />;
+      return <PackageOpen size={size} />;
     case "apply_patch":
-      return <IconPatch size={size} />;
+      return <Bandage size={size} />;
     default:
-      return <IconTool size={size} />;
+      return <Wrench size={size} />;
   }
 }
 
@@ -143,7 +143,7 @@ function FileTarget({ name }: { name: string }) {
         <i className={`icon ${iconClass} tool-file-glyph`} aria-hidden="true" />
       ) : (
         <span className="tool-file-glyph" aria-hidden="true">
-          <IconFile size={14} />
+          <File size={14} />
         </span>
       )}
       <span className="tool-value tool-shine" title={name}>
@@ -157,7 +157,7 @@ function FolderTarget({ name }: { name: string }) {
   return (
     <span className="tool-target">
       <span className="tool-file-glyph tool-folder-glyph" aria-hidden="true">
-        <IconFolder size={14} />
+        <Folder size={14} />
       </span>
       <span className="tool-value tool-shine" title={name}>
         {truncate(name, 36)}
@@ -263,7 +263,7 @@ const ToolCall = memo(function ToolCall({ call }: { call: ToolCallView }) {
         title={open ? "Hide details" : "Show details"}
       >
         <span className="tool-leading" aria-hidden="true">
-          {open ? <IconChevronDown size={14} /> : <ToolGlyph name={call.name} />}
+          {open ? <ChevronDown size={14} /> : <ToolGlyph name={call.name} />}
         </span>
         <span className="tool-name tool-shine">{call.name}</span>
         {target}
@@ -369,7 +369,7 @@ const Thought = memo(function Thought({ message }: { message: MessageView }) {
         title={open ? "Hide reasoning" : "Show reasoning"}
       >
         <span className="thought-icon" aria-hidden="true">
-          {open ? <IconChevronDown size={14} /> : <IconBrain size={14} />}
+          {open ? <ChevronDown size={14} /> : <Brain size={14} />}
         </span>
         <span className="thought-copy">
           <span className="thought-label">{label}</span>
@@ -511,7 +511,7 @@ const TurnActions = memo(function TurnActions({
         title={copied ? "Copied" : "Copy response"}
         aria-label={copied ? "Copied" : "Copy response"}
       >
-        {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
+        {copied ? <Check size={15} /> : <Copy size={15} />}
       </button>
 
       <button
@@ -527,10 +527,10 @@ const TurnActions = memo(function TurnActions({
         aria-label={liked ? "Liked" : "Like"}
       >
         <span key={`like-${likeBump}`} className={`reaction-icon${likeBump ? " reaction-pop" : ""}`}>
-          <IconThumbUp size={15} />
+          <ThumbsUp size={15} />
           {liked && (
             <span className="reaction-tick" aria-hidden="true">
-              <IconCheck size={8} />
+              <Check size={8} />
             </span>
           )}
         </span>
@@ -549,10 +549,10 @@ const TurnActions = memo(function TurnActions({
         aria-label={disliked ? "Disliked" : "Dislike"}
       >
         <span key={`dislike-${dislikeBump}`} className={`reaction-icon${dislikeBump ? " reaction-drop" : ""}`}>
-          <IconThumbDown size={15} />
+          <ThumbsDown size={15} />
           {disliked && (
             <span className="reaction-tick" aria-hidden="true">
-              <IconCheck size={8} />
+              <Check size={8} />
             </span>
           )}
         </span>
@@ -566,7 +566,7 @@ const TurnActions = memo(function TurnActions({
         title={canRetry ? "Retry response" : "Only the latest turn can be retried"}
         aria-label="Retry response"
       >
-        <IconRetry size={15} />
+        <RotateCw size={15} />
       </button>
 
       <div className="turn-action-more">
@@ -580,7 +580,7 @@ const TurnActions = memo(function TurnActions({
           title="More options"
           aria-label="More options"
         >
-          <IconMore size={15} />
+          <Ellipsis size={15} />
         </button>
       </div>
 
@@ -616,7 +616,7 @@ const TurnActions = memo(function TurnActions({
               onClick={() => void copy(input, "input")}
               disabled={!input}
             >
-              {copiedItem === "input" ? <IconCheck size={13} /> : <IconCopy size={13} />}
+              {copiedItem === "input" ? <Check size={13} /> : <Copy size={13} />}
               {copiedItem === "input" ? "Copied" : "Copy input prompt"}
             </button>
             <button
@@ -626,7 +626,7 @@ const TurnActions = memo(function TurnActions({
               onClick={() => void copy(output, "output")}
               disabled={!output}
             >
-              {copiedItem === "output" ? <IconCheck size={13} /> : <IconCopy size={13} />}
+              {copiedItem === "output" ? <Check size={13} /> : <Copy size={13} />}
               {copiedItem === "output" ? "Copied" : "Copy output"}
             </button>
             <button
@@ -636,7 +636,7 @@ const TurnActions = memo(function TurnActions({
               onClick={() => void copy(turnText, "turn")}
               disabled={!turnText}
             >
-              {copiedItem === "turn" ? <IconCheck size={13} /> : <IconCopy size={13} />}
+              {copiedItem === "turn" ? <Check size={13} /> : <Copy size={13} />}
               {copiedItem === "turn" ? "Copied" : "Copy turn"}
             </button>
           </div>,
