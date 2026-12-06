@@ -33,7 +33,7 @@ Data: `.mythgram/` next to the launch directory (SQLite + uploads + cache + logs
 7. **A browser refresh must never interrupt, duplicate or lose a running session.** The backend owns the
    run; the UI is only a viewer that replays and re-attaches.
 8. **No context-window management yet.** Only *display* usage. Do not add truncation/summarisation.
-9. **UI**: black, Vercel-like, premium. **No gradients** except the small Working status orb and its text shine. No emoji-heavy or "AI slop" markup.
+9. **UI**: black, Vercel-like, premium. **No gradients** except the small Working status orb and its text shine, plus the user-prompt truncation fade. No emoji-heavy or "AI slop" markup.
 10. **Streaming**: real provider deltas pushed immediately (`stream: true`, SSE). Never simulate typing,
     never poll, never wait for a complete response before rendering.
 11. **Ports are fixed**: backend `1000`, UI `2000`. The Vite proxy exists so cloud/preview hosts work
@@ -501,8 +501,12 @@ Single source of truth for one session's view.
 * `Messages.tsx` — one Mythgram brand per user turn (consecutive assistant messages are grouped), assistant
   content, inline tool rows, error text, and one animated Working indicator while the turn is active: a
   small fast-rotating blue/cyan mesh orb with a cyan pulse ring, white flash, and metallic text shine. No
-  per-tool branding, spinner, dots, or streaming caret. Clicking a user prompt reveals its sent date/time
-  and a Copy prompt button below the block; clicking assistant text reveals the completion date/time and
+  per-tool branding, spinner, dots, or streaming caret. User prompts render as GitHub-flavoured Markdown
+  inside a right-aligned `var(--surface-2)` block matching the header menu, with attachments inside the
+  block. Long prompts collapse to a measured, faded preview; tapping the prompt expands it, and an
+  expanded prompt keeps a Show less control. The preview height is recomputed on resize. Clicking a
+  truncated prompt expands it; clicking it again (or clicking a short prompt) reveals its sent date/time
+  and a Copy prompt button below the block. Clicking assistant text reveals the completion date/time and
   worked duration above the finished-turn action row.
 * Tool calls are inline disclosures, never cards: leading tool glyph → monospace tool name → target
   (basename only, truncated with the full value in `title`) → optional diff/count metric. Opening replaces
@@ -556,7 +560,7 @@ Icons come from `lucide-react`; do not add hand-drawn icon SVGs.
 `#000`, prompt/message surface `#121212`, panels `#0a0a0a` / `#101010`, borders `#1f1f1f` / `#2a2a2a`,
 primary button `#ededed`, muted text `#a1a1a1`, faint text `#808080`. Type is Geist (loaded in
 `index.html`, with system fallbacks). **No gradients, no glow, no neon** except the Working status
-indicator. Subtle borders, tight radii,
+indicator and the user-prompt truncation fade. Subtle borders, tight radii,
 small type. The shell is a 52px icon rail; clicking empty rail space or the bottom sidebar button expands
 a 284px chat-history sidebar (`Sidebar.tsx`), collapsed again from its footer or the `×`. The workspace
 and model pickers are centered overlays (`.picker-overlay` / `.picker-shell`).

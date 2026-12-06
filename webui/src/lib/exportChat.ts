@@ -102,10 +102,7 @@ function messageHtml(message: MessageView): string {
   const reasoning = message.reasoning?.trim()
     ? `<details class="reasoning"><summary>Reasoning</summary><div class="markdown">${renderBlock(message.reasoning)}</div></details>`
     : "";
-  const body =
-    message.role === "user"
-      ? `<div class="text user-text">${escapeHtml(message.text)}</div>`
-      : `<div class="text markdown">${renderBlock(message.text)}</div>`;
+  const body = `<div class="text markdown">${renderBlock(message.text)}</div>`;
   const attachments = message.attachments?.length
     ? `<ul class="attachments">${message.attachments
         .map((a) => `<li>${escapeHtml(a.name)} <span>${escapeHtml(a.path)}</span></li>`)

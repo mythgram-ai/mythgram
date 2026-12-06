@@ -1706,20 +1706,72 @@ button.chip:hover {
   align-items: flex-end;
 }
 
-.user-hit {
-  width: 100%;
+.user-prompt-block {
+  width: fit-content;
+  max-width: 82%;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  border-radius: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--fg);
   cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
 }
 
-.user-hit:focus-visible {
+.user-prompt-block:hover {
+  border-color: var(--line-strong);
+}
+
+.user-prompt-block:focus-visible {
   outline: 1px solid var(--line-strong);
   outline-offset: 4px;
+}
+
+.user-prompt-content {
+  position: relative;
+  min-width: 0;
+}
+
+.user-prompt-content.is-collapsed {
+  overflow: hidden;
+}
+
+.user-prompt-content.is-collapsed::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 56px;
+  background: linear-gradient(to bottom, transparent, var(--surface-2) 82%);
+  pointer-events: none;
+}
+
+.prompt-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  margin-top: 10px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.prompt-expand:hover {
+  background: var(--hover);
+  border-color: var(--line-strong);
+  color: var(--fg);
+}
+
+.prompt-expand svg {
+  flex: none;
 }
 
 .turn {
@@ -2179,13 +2231,100 @@ button.chip:hover {
   animation: working-shine 0.62s linear infinite;
 }
 
-.user-text {
-  max-width: 82%;
-  white-space: pre-wrap;
-  word-break: break-word;
+.user-prompt-block .markdown-body {
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.user-prompt-block .heading-anchor {
+  display: none;
+}
+
+.user-prompt-block .markdown-body > .md-block + .md-block {
+  margin-top: 8px;
+}
+
+.user-prompt-block .markdown-body h1,
+.user-prompt-block .markdown-body h2,
+.user-prompt-block .markdown-body h3,
+.user-prompt-block .markdown-body h4,
+.user-prompt-block .markdown-body h5,
+.user-prompt-block .markdown-body h6 {
+  margin: 0 0 8px;
+}
+
+.user-prompt-block .markdown-body h1 {
+  font-size: 18px;
+}
+
+.user-prompt-block .markdown-body h2 {
+  font-size: 16px;
+}
+
+.user-prompt-block .markdown-body h3 {
   font-size: 14.5px;
-  line-height: 1.55;
-  text-align: right;
+}
+
+.user-prompt-block .markdown-body h4,
+.user-prompt-block .markdown-body h5,
+.user-prompt-block .markdown-body h6 {
+  font-size: 14px;
+}
+
+.user-prompt-block .markdown-body p {
+  margin: 0 0 8px;
+}
+
+.user-prompt-block .markdown-body p:last-child {
+  margin-bottom: 0;
+}
+
+.user-prompt-block .markdown-body ul,
+.user-prompt-block .markdown-body ol {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+
+.user-prompt-block .markdown-body li {
+  margin: 2px 0;
+}
+
+.user-prompt-block .markdown-body blockquote {
+  margin: 0 0 8px;
+  padding: 0 12px;
+}
+
+.user-prompt-block .markdown-body hr {
+  margin: 12px 0;
+}
+
+.user-prompt-block .markdown-body .code-block {
+  margin: 0 0 8px;
+  background: var(--surface-3);
+}
+
+.user-prompt-block .markdown-body .code-block pre {
+  padding: 10px 12px;
+}
+
+.user-prompt-block .markdown-body table {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+}
+
+.user-prompt-block .markdown-body tr:nth-child(2n) td {
+  background: var(--surface-3);
+}
+
+.user-prompt-block .user-prompt-attachments {
+  margin-top: 0;
+  padding: 0;
+  justify-content: flex-start;
+}
+
+.user-prompt-block .markdown-body + .user-prompt-attachments {
+  margin-top: 10px;
 }
 
 .user-meta {

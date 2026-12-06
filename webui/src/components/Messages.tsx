@@ -1,4 +1,14 @@
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { getClassWithColor } from "file-icons-js";
 import type { MessageView, ToolCallView } from "../lib/types.ts";
@@ -11,6 +21,7 @@ import {
   Brain,
   Check,
   ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   Ellipsis,
@@ -296,10 +307,16 @@ const ToolCall = memo(function ToolCall({ call }: { call: ToolCallView }) {
 });
 
 
+const PROMPT_PREVIEW_HEIGHT = 200;
+
 const UserMessage = memo(function UserMessage({ message }: { message: MessageView }) {
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [truncated, setTruncated] = useState(false);
   const [copied, setCopied] = useState(false);
   const metaId = useId();
+  const contentId = useId();
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const timer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -307,6 +324,20 @@ const UserMessage = memo(function UserMessage({ message }: { message: MessageVie
       if (timer.current) window.clearTimeout(timer.current);
     };
   }, []);
+
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (!content) return;
+    const measure = () => {
+      const body = content.firstElementChild as HTMLElement | null;
+      const fullHeight = body ? body.scrollHeight : content.scrollHeight;
+      setTruncated(fullHeight > PROMPT_PREVIEW_HEIGHT + 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [message.text]);
 
   const copyPrompt = async () => {
     if (!message.text) return;
@@ -316,28 +347,66 @@ const UserMessage = memo(function UserMessage({ message }: { message: MessageVie
     timer.current = window.setTimeout(() => setCopied(false), 1500);
   };
 
+  const activatePrompt = () => {
+    if (truncated && !expanded) {
+      setExpanded(true);
+      return;
+    }
+    setOpen((value) => !value);
+  };
+
   return (
     <div className={`msg user${open ? " meta-open" : ""}`} data-message-id={message.id}>
       <div
-        className="user-hit"
+        className="user-prompt-block"
         role="button"
         tabIndex={0}
-        aria-expanded={open}
-        aria-controls={metaId}
-        title={open ? "Hide send time" : "Show send time and copy prompt"}
-        onClick={() => {
+        aria-expanded={truncated && !expanded ? false : open}
+        aria-controls={truncated && !expanded ? contentId : metaId}
+        title={
+          truncated && !expanded
+            ? "Show full prompt"
+            : open
+              ? "Hide send time"
+              : "Show send time and copy prompt"
+        }
+        onClick={(event) => {
+          if ((event.target as HTMLElement).closest("a, button, input, textarea, select, summary, label")) return;
           if (window.getSelection()?.toString()) return;
-          setOpen((value) => !value);
+          activatePrompt();
         }}
         onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
           if (event.key !== "Enter" && event.key !== " ") return;
           event.preventDefault();
-          setOpen((value) => !value);
+          activatePrompt();
         }}
       >
-        <div className="user-text">{message.text}</div>
+        <div
+          ref={contentRef}
+          id={contentId}
+          className={`user-prompt-content${truncated && !expanded ? " is-collapsed" : ""}`}
+          style={truncated && !expanded ? { maxHeight: PROMPT_PREVIEW_HEIGHT } : undefined}
+        >
+          {message.text.trim() ? <Markdown text={message.text} /> : null}
+        </div>
+        {truncated && expanded && (
+          <button
+            type="button"
+            className="prompt-expand"
+            aria-expanded={expanded}
+            aria-controls={contentId}
+            onClick={() => {
+              setExpanded(false);
+              setOpen(false);
+            }}
+          >
+            <ChevronUp size={12} />
+            Show less
+          </button>
+        )}
         {message.attachments && message.attachments.length > 0 && (
-          <div className="attachments" style={{ justifyContent: "flex-end" }}>
+          <div className="attachments user-prompt-attachments">
             {message.attachments.map((a) => (
               <span key={a.id} className="attachment" title={a.path}>
                 {a.name}
