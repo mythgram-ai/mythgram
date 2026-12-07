@@ -1,5 +1,5 @@
-import { memo, useMemo, useRef } from "react";
-import { renderBlock, splitBlocks } from "../lib/markdown.ts";
+import { memo, useEffect, useMemo, useRef } from "react";
+import { decorateStreamingBlock, renderBlock, splitBlocks, type StreamTiming } from "../lib/markdown.ts";
 
 interface Props {
   text: string;
@@ -12,6 +12,11 @@ interface Props {
  */
 export const Markdown = memo(function Markdown({ text, streaming }: Props) {
   const previous = useRef<{ text: string; blocks: string[] }>({ text: "", blocks: [] });
+  const streamTiming = useRef<StreamTiming>({ block: "", times: [] });
+
+  useEffect(() => {
+    if (!streaming) streamTiming.current = { block: "", times: [] };
+  }, [streaming]);
 
   const blocks = useMemo(() => {
     const prev = previous.current;
@@ -30,10 +35,18 @@ export const Markdown = memo(function Markdown({ text, streaming }: Props) {
     return next;
   }, [text]);
 
+  const rendered = useMemo(() => {
+    const last = blocks.length - 1;
+    return blocks.map((block, index) => {
+      const html = renderBlock(block);
+      return streaming && index === last ? decorateStreamingBlock(html, block, streamTiming.current, Date.now()) : html;
+    });
+  }, [blocks, streaming]);
+
   return (
     <div className={`markdown-body${streaming ? " is-streaming" : ""}`}>
-      {blocks.map((block, index) => (
-        <div key={index} className="md-block" dangerouslySetInnerHTML={{ __html: renderBlock(block) }} />
+      {rendered.map((html, index) => (
+        <div key={index} className="md-block" dangerouslySetInnerHTML={{ __html: html }} />
       ))}
     </div>
   );
