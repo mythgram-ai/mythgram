@@ -2861,6 +2861,130 @@ button.chip:hover {
   }
 }
 
+/* ---------- block timeline ---------- */
+
+.timeline {
+  min-width: 0;
+}
+
+.timeline-single {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.timeline-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: -5px;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.timeline-trigger:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.timeline-trigger:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.timeline-icon {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--faint);
+  transition: color 0.16s ease;
+}
+
+.timeline.active .timeline-icon,
+.timeline-trigger:hover .timeline-icon {
+  color: var(--fg);
+}
+
+.timeline-label {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline.active .timeline-label {
+  background: linear-gradient(
+    100deg,
+    #8c8c8c 0%,
+    #f5f5f5 18%,
+    #a8a8a8 34%,
+    #ffffff 50%,
+    #a8a8a8 66%,
+    #f5f5f5 82%,
+    #8c8c8c 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  animation: thought-text-shine 1.15s linear infinite;
+}
+
+.timeline-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.timeline.open .timeline-body {
+  grid-template-rows: 1fr;
+}
+
+.timeline-body-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.timeline-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 6px 0 2px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+
+.timeline-block {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timeline.active .timeline-label {
+    animation: none;
+    background: none;
+    -webkit-text-fill-color: currentColor;
+    color: var(--fg);
+  }
+  .timeline-body {
+    transition: none;
+  }
+}
+
 .spinner {
   width: 11px;
   height: 11px;

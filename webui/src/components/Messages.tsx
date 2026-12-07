@@ -21,6 +21,7 @@ import {
   Brain,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   Copy,
@@ -512,7 +513,134 @@ const Thought = memo(function Thought({ message }: { message: MessageView }) {
   );
 });
 
-const AssistantMessage = memo(function AssistantMessage({
+type TimelineBlock =
+  | { kind: "thought"; key: string; message: MessageView }
+  | { kind: "tool"; key: string; call: ToolCallView; message: MessageView };
+
+function blockStartedAt(block: TimelineBlock): number {
+  return block.kind === "thought" ? (block.message.reasoningStartedAt ?? block.message.createdAt) : block.message.createdAt;
+}
+
+function toolPath(call: ToolCallView): string {
+  return stringArg(parseToolArgs(call.args), "file_path");
+}
+
+function patchedPaths(call: ToolCallView): string[] {
+  const patch = stringArg(parseToolArgs(call.args), "input");
+  if (!patch) return [];
+  const paths: string[] = [];
+  for (const line of patch.split("\n")) {
+    const match =
+      /^\*\*\* (?:Add|Update|Delete) File: (.+)$/.exec(line.trim()) ?? /^\*\*\* Move to: (.+)$/.exec(line.trim());
+    if (match) paths.push(match[1].trim());
+  }
+  return paths;
+}
+
+/** Closed-timeline activity: "4 steps • 5 files changed • read 6 files • ran 3 commands". */
+function summarizeBlocks(blocks: TimelineBlock[]): string {
+  let steps = 0;
+  let commands = 0;
+  const read = new Set<string>();
+  const changed = new Set<string>();
+  const add = (set: Set<string>, path: string) => {
+    if (path) set.add(path);
+  };
+  for (const block of blocks) {
+    if (block.kind === "thought") {
+      steps += 1;
+      continue;
+    }
+    const { name, status } = block.call;
+    if (name === "file_read") {
+      if (status === "done") add(read, toolPath(block.call));
+    } else if (name === "str_replace" || name === "file_write") {
+      if (status === "done") add(changed, toolPath(block.call));
+    } else if (name === "apply_patch") {
+      if (status === "done") {
+        for (const path of patchedPaths(block.call)) add(changed, path);
+      }
+    } else if (name === "shall_tool") {
+      commands += 1;
+    } else {
+      steps += 1;
+    }
+  }
+  const parts: string[] = [];
+  if (steps) parts.push(`${steps} step${steps === 1 ? "" : "s"}`);
+  if (changed.size) parts.push(`${changed.size} file${changed.size === 1 ? "" : "s"} changed`);
+  if (read.size) parts.push(`read ${read.size} file${read.size === 1 ? "" : "s"}`);
+  if (commands) parts.push(`ran ${commands} command${commands === 1 ? "" : "s"}`);
+  return parts.join(" • ");
+}
+
+/**
+ * One run of reasoning/tool blocks before a text answer. A single block stays inline; two or more
+ * collapse into a disclosure that reads "Working for 3s" while live and an activity summary once
+ * the answer starts streaming.
+ */
+const Timeline = memo(function Timeline({ blocks, active }: { blocks: TimelineBlock[]; active: boolean }) {
+  const [open, setOpen] = useState(active);
+  const [now, setNow] = useState(() => Date.now());
+  const wasActive = useRef(active);
+  const bodyId = useId();
+
+  useEffect(() => {
+    if (wasActive.current === active) return;
+    wasActive.current = active;
+    setOpen(active);
+  }, [active]);
+
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [active]);
+
+  if (blocks.length === 1) {
+    const block = blocks[0];
+    return (
+      <div className="timeline-single" data-message-id={block.message.id}>
+        {block.kind === "thought" ? <Thought message={block.message} /> : <ToolCall call={block.call} />}
+      </div>
+    );
+  }
+
+  const startedAt = Math.min(...blocks.map(blockStartedAt));
+  const label = active ? `Working for ${formatDuration(Math.max(0, now - startedAt))}` : summarizeBlocks(blocks);
+
+  return (
+    <div className={`timeline${open ? " open" : ""}${active ? " active" : ""}`}>
+      <button
+        type="button"
+        className="timeline-trigger"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-controls={bodyId}
+        title={open ? "Hide steps" : label}
+      >
+        <span className="timeline-icon" aria-hidden="true">
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        </span>
+        <span className="timeline-label">{label}</span>
+      </button>
+      <div className="timeline-body" id={bodyId} aria-hidden={!open}>
+        <div className="timeline-body-inner">
+          <div className="timeline-content">
+            {blocks.map((block) => (
+              <div className="timeline-block" key={block.key} data-message-id={block.message.id}>
+                {block.kind === "thought" ? <Thought message={block.message} /> : <ToolCall call={block.call} />}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+const AssistantText = memo(function AssistantText({
   message,
   streaming,
   onMetaToggle,
@@ -522,15 +650,10 @@ const AssistantMessage = memo(function AssistantMessage({
   onMetaToggle?: () => void;
 }) {
   const hasText = message.text.trim().length > 0;
-
-  if (!hasText && !message.reasoning && !message.toolCalls?.length && !message.error) return null;
+  if (!hasText && !message.error) return null;
 
   return (
     <div className="assistant-message" data-message-id={message.id}>
-      {message.reasoning ? <Thought message={message} /> : null}
-
-      {message.toolCalls?.map((call) => <ToolCall key={call.id} call={call} />)}
-
       {hasText && (
         <div
           className="assistant-body"
@@ -816,6 +939,35 @@ function Working() {
   );
 }
 
+interface TurnItem {
+  key: string;
+  blocks?: TimelineBlock[];
+  message?: MessageView;
+}
+
+/** Split a turn into text answers and the runs of reasoning/tool blocks that precede each one. */
+function buildTurnItems(messages: MessageView[]): TurnItem[] {
+  const items: TurnItem[] = [];
+  let pending: TimelineBlock[] = [];
+  const flush = () => {
+    if (!pending.length) return;
+    items.push({ key: `blocks-${pending[0].key}`, blocks: pending });
+    pending = [];
+  };
+  for (const message of messages) {
+    if (message.reasoning) pending.push({ kind: "thought", key: `thought-${message.id}`, message });
+    for (const call of message.toolCalls ?? []) {
+      pending.push({ kind: "tool", key: `tool-${call.id}`, call, message });
+    }
+    if (message.text.trim() || message.error) {
+      flush();
+      items.push({ key: `text-${message.id}`, message });
+    }
+  }
+  flush();
+  return items;
+}
+
 function AssistantTurn({
   messages,
   user,
@@ -846,6 +998,9 @@ function AssistantTurn({
     .filter(Boolean)
     .join("\n\n")
     .trim();
+  const items = buildTurnItems(visible);
+  const lastItem = items[items.length - 1];
+  const activeGroup = active && lastItem?.blocks ? lastItem.key : null;
 
   return (
     <div className="assistant-turn">
@@ -856,18 +1011,22 @@ function AssistantTurn({
 
       {visible.length > 0 && (
         <div className="assistant-turn-body">
-          {visible.map((message) => (
-            <AssistantMessage
-              key={message.id}
-              message={message}
-              streaming={message.id === streamingId}
-              onMetaToggle={toggleMeta}
-            />
-          ))}
+          {items.map((item) =>
+            item.blocks ? (
+              <Timeline key={item.key} blocks={item.blocks} active={item.key === activeGroup} />
+            ) : item.message ? (
+              <AssistantText
+                key={item.key}
+                message={item.message}
+                streaming={item.message.id === streamingId}
+                onMetaToggle={toggleMeta}
+              />
+            ) : null,
+          )}
         </div>
       )}
 
-      {active && <Working />}
+      {active && !activeGroup && <Working />}
       {stopped && <div className="assistant-note">Stopped</div>}
       {!active && visible.length > 0 && (
         <TurnActions
@@ -929,10 +1088,23 @@ export function MessageList({ messages, streamingId, busy, loading, focusMessage
     if (!target) return;
     lastFocus.current = focusMessageId;
     pinned.current = false;
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
-    target.classList.add("message-focus");
+    let cancelled = false;
+    const reveal = () => {
+      if (cancelled) return;
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.classList.add("message-focus");
+    };
+    const timeline = target.closest<HTMLElement>(".timeline");
+    if (timeline && !timeline.classList.contains("open")) {
+      // The match is inside a collapsed timeline: expand it before scrolling to the message.
+      timeline.querySelector<HTMLButtonElement>(".timeline-trigger")?.click();
+      window.requestAnimationFrame(() => window.requestAnimationFrame(reveal));
+    } else {
+      reveal();
+    }
     const timer = window.setTimeout(() => target.classList.remove("message-focus"), 2600);
     return () => {
+      cancelled = true;
       window.clearTimeout(timer);
       target.classList.remove("message-focus");
     };
