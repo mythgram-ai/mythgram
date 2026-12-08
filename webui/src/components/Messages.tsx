@@ -939,6 +939,27 @@ function Working() {
   );
 }
 
+function TurnTimer({ startAt, active, endedAt }: { startAt: number | null; active: boolean; endedAt: number | null }) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [active]);
+
+  if (active) {
+    return (
+      <span className="assistant-timer">
+        Working for {startAt == null ? "<1s" : formatDuration(Math.max(0, now - startAt))}
+      </span>
+    );
+  }
+  if (startAt == null || endedAt == null) return null;
+  return <span className="assistant-timer">Worked for {formatDuration(Math.max(0, endedAt - startAt))}</span>;
+}
+
 interface TurnItem {
   key: string;
   blocks?: TimelineBlock[];
@@ -985,6 +1006,7 @@ function AssistantTurn({
 }) {
   const [metaOpen, setMetaOpen] = useState(false);
   const toggleMeta = useCallback(() => setMetaOpen((value) => !value), []);
+  const mountAt = useRef(Date.now()).current;
   const visible = messages.filter((message) => !message.superseded);
   const stopped = visible.some((message) => message.done && message.aborted);
   const first = visible[0];
@@ -1006,7 +1028,7 @@ function AssistantTurn({
     <div className="assistant-turn">
       <div className="assistant-brand">
         <Logo size={18} className="assistant-brand-logo" />
-        <span className="assistant-brand-name">Mythgram</span>
+        <TurnTimer startAt={first?.createdAt ?? user?.createdAt ?? mountAt} active={active} endedAt={endedAt} />
       </div>
 
       {visible.length > 0 && (
