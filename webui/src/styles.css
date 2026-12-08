@@ -1811,6 +1811,44 @@ button.chip:hover {
   font-variant-numeric: tabular-nums;
 }
 
+.assistant-timer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 0.16s ease;
+}
+
+.assistant-timer-toggle:hover {
+  color: var(--fg);
+}
+
+.assistant-timer-toggle:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.assistant-timer-toggle svg {
+  flex: none;
+  transition: transform 0.18s ease;
+}
+
+.assistant-timer-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.assistant-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
 .assistant-turn-body {
   display: flex;
   flex-direction: column;

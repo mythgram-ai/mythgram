@@ -1005,6 +1005,8 @@ function AssistantTurn({
   onRetry?: () => void;
 }) {
   const [metaOpen, setMetaOpen] = useState(false);
+  const [stepsOpen, setStepsOpen] = useState(false);
+  const stepsId = useId();
   const toggleMeta = useCallback(() => setMetaOpen((value) => !value), []);
   const mountAt = useRef(Date.now()).current;
   const visible = messages.filter((message) => !message.superseded);
@@ -1013,6 +1015,8 @@ function AssistantTurn({
   const last = visible[visible.length - 1];
   const createdAt = user?.createdAt ?? first?.createdAt;
   const endedAt = last?.endedAt ?? null;
+  const timerStart = first?.createdAt ?? user?.createdAt ?? mountAt;
+  const workedMs = endedAt != null ? Math.max(0, endedAt - timerStart) : null;
   const workingMs = first && endedAt != null ? Math.max(0, endedAt - first.createdAt) : null;
   const input = user?.text ?? "";
   const output = visible
@@ -1024,27 +1028,65 @@ function AssistantTurn({
   const lastItem = items[items.length - 1];
   const activeGroup = active && lastItem?.blocks ? lastItem.key : null;
 
+  let finalItem: TurnItem | undefined;
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index];
+    if (item.message && (item.message.text.trim() || item.message.error)) {
+      finalItem = item;
+      break;
+    }
+  }
+  const stepItems = finalItem ? items.filter((item) => item.key !== finalItem.key) : items;
+  const collapsed = !active && !stopped && Boolean(finalItem) && stepItems.length > 0;
+
+  useEffect(() => {
+    if (!active) setStepsOpen(false);
+  }, [active]);
+
+  const renderItem = (item: TurnItem) =>
+    item.blocks ? (
+      <Timeline key={item.key} blocks={item.blocks} active={item.key === activeGroup} />
+    ) : item.message ? (
+      <AssistantText
+        key={item.key}
+        message={item.message}
+        streaming={item.message.id === streamingId}
+        onMetaToggle={toggleMeta}
+      />
+    ) : null;
+
   return (
     <div className="assistant-turn">
       <div className="assistant-brand">
         <Logo size={18} className="assistant-brand-logo" />
-        <TurnTimer startAt={first?.createdAt ?? user?.createdAt ?? mountAt} active={active} endedAt={endedAt} />
+        {collapsed ? (
+          <button
+            type="button"
+            className="assistant-timer assistant-timer-toggle"
+            onClick={() => setStepsOpen((value) => !value)}
+            aria-expanded={stepsOpen}
+            aria-controls={stepsOpen ? stepsId : undefined}
+            title={stepsOpen ? "Hide steps" : "Show steps"}
+          >
+            Worked for {workedMs == null ? "—" : formatDuration(workedMs)}
+            <ChevronDown size={13} aria-hidden="true" />
+          </button>
+        ) : (
+          <TurnTimer startAt={timerStart} active={active} endedAt={endedAt} />
+        )}
       </div>
+
+      {collapsed && stepsOpen && (
+        <div className="assistant-steps" id={stepsId}>
+          {stepItems.map(renderItem)}
+        </div>
+      )}
 
       {visible.length > 0 && (
         <div className="assistant-turn-body">
-          {items.map((item) =>
-            item.blocks ? (
-              <Timeline key={item.key} blocks={item.blocks} active={item.key === activeGroup} />
-            ) : item.message ? (
-              <AssistantText
-                key={item.key}
-                message={item.message}
-                streaming={item.message.id === streamingId}
-                onMetaToggle={toggleMeta}
-              />
-            ) : null,
-          )}
+          {collapsed
+            ? finalItem && renderItem(finalItem)
+            : items.map(renderItem)}
         </div>
       )}
 
