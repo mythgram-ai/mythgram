@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, type MouseEvent } from "react";
+import { copyText } from "../lib/clipboard.ts";
 import { decorateStreamingBlock, renderBlock, splitBlocks, type StreamTiming } from "../lib/markdown.ts";
 
 interface Props {
@@ -43,8 +44,25 @@ export const Markdown = memo(function Markdown({ text, streaming }: Props) {
     });
   }, [blocks, streaming]);
 
+  const onCopy = useCallback((event: MouseEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const button = target.closest<HTMLButtonElement>("[data-copy-code]");
+    if (!button) return;
+    const code = button.closest(".code-block")?.querySelector("code");
+    if (!code) return;
+    void copyText(code.textContent ?? "").then((ok) => {
+      button.textContent = ok ? "Copied" : "Copy failed";
+      button.classList.toggle("copied", ok);
+      window.setTimeout(() => {
+        button.textContent = "Copy";
+        button.classList.remove("copied");
+      }, 2400);
+    });
+  }, []);
+
   return (
-    <div className={`markdown-body${streaming ? " is-streaming" : ""}`}>
+    <div className={`markdown-body${streaming ? " is-streaming" : ""}`} onClick={onCopy}>
       {rendered.map((html, index) => (
         <div key={index} className="md-block" dangerouslySetInnerHTML={{ __html: html }} />
       ))}

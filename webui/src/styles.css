@@ -2343,6 +2343,10 @@ button.chip:hover {
   background: var(--surface-3);
 }
 
+.user-prompt-block .markdown-body .code-head {
+  background: var(--surface-2);
+}
+
 .user-prompt-block .markdown-body .code-block pre {
   padding: 10px 12px;
 }
@@ -3082,7 +3086,8 @@ button.chip:hover {
   font-size: 14.5px;
   line-height: 1.68;
   word-wrap: break-word;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .markdown-body > .md-block + .md-block {
@@ -3100,6 +3105,7 @@ button.chip:hover {
   letter-spacing: -0.015em;
   line-height: 1.3;
   position: relative;
+  scroll-margin-top: 68px;
 }
 
 .markdown-body h1 {
@@ -3172,6 +3178,14 @@ button.chip:hover {
   accent-color: var(--fg);
 }
 
+.markdown-body li.task-list-item {
+  list-style: none;
+}
+
+.markdown-body li.task-list-item input[type="checkbox"] {
+  margin: 0 0.5em 0.25em -1.4em;
+}
+
 .markdown-body blockquote {
   margin: 0 0 12px;
   padding: 0 14px;
@@ -3202,21 +3216,68 @@ button.chip:hover {
   overflow: hidden;
 }
 
-.markdown-body .code-block::before {
-  content: attr(data-lang);
-  position: absolute;
-  top: 6px;
-  right: 10px;
-  font-size: 10px;
+.markdown-body .code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px 5px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.markdown-body .code-lang {
+  min-width: 0;
+  overflow: hidden;
   color: var(--faint);
-  text-transform: lowercase;
+  font-family: var(--mono);
+  font-size: 10px;
   letter-spacing: 0.04em;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  text-transform: lowercase;
+  white-space: nowrap;
+}
+
+.markdown-body .code-copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.markdown-body .code-copy:hover {
+  border-color: var(--faint);
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.markdown-body .code-copy:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.markdown-body .code-copy.copied {
+  border-color: var(--ok);
+  color: var(--ok);
 }
 
 .markdown-body .code-block pre {
   margin: 0;
   padding: 12px 14px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .markdown-body .code-block code {
@@ -3229,10 +3290,13 @@ button.chip:hover {
 
 .markdown-body table {
   border-collapse: collapse;
+  border-spacing: 0;
   margin: 0 0 14px;
   display: block;
+  width: max-content;
   max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   font-size: 13.5px;
 }
 
@@ -3246,6 +3310,16 @@ button.chip:hover {
   background: var(--surface);
   font-weight: 600;
   text-align: left;
+}
+
+.markdown-body th[align="center"],
+.markdown-body td[align="center"] {
+  text-align: center;
+}
+
+.markdown-body th[align="right"],
+.markdown-body td[align="right"] {
+  text-align: right;
 }
 
 .markdown-body tr:nth-child(2n) td {
@@ -3270,6 +3344,20 @@ button.chip:hover {
 
 .markdown-body del {
   color: var(--muted);
+}
+
+.markdown-body details {
+  margin: 0 0 12px;
+}
+
+.markdown-body summary {
+  color: var(--fg);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.markdown-body details[open] > summary {
+  margin-bottom: 8px;
 }
 
 /* highlight.js — dark, muted */
@@ -4370,7 +4458,10 @@ button.chip:hover {
     font-size: 24px;
   }
   .thread-inner {
-    padding: 20px 16px 32px;
+    padding: 20px 14px 32px;
+  }
+  .markdown-body {
+    font-size: 14px;
   }
   .composer {
     padding: 10px 12px 14px;
@@ -4448,6 +4539,42 @@ button.chip:hover {
   }
   .header-pair .field {
     flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .thread-inner {
+    padding: 16px 10px 28px;
+  }
+  .markdown-body {
+    font-size: 13.8px;
+    line-height: 1.66;
+  }
+  .markdown-body h1 {
+    font-size: 21px;
+  }
+  .markdown-body h2 {
+    font-size: 17px;
+  }
+  .markdown-body h3 {
+    font-size: 15.5px;
+  }
+  .markdown-body ul,
+  .markdown-body ol {
+    padding-left: 20px;
+  }
+  .markdown-body th,
+  .markdown-body td {
+    padding: 5px 9px;
+  }
+  .markdown-body .code-block pre {
+    padding: 10px 12px;
+  }
+  .markdown-body .code-head {
+    padding: 5px 6px 5px 12px;
+  }
+  .user-prompt-block {
+    max-width: 92%;
   }
 }
 
