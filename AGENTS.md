@@ -519,8 +519,9 @@ Single source of truth for one session's view.
   live and switches to an activity summary (`4 steps • 5 files changed • read 6 files • ran 3 commands`)
   once text starts streaming. Each run of blocks before a text block is its own timeline — never merge
   separate runs. Steps = reasoning blocks + other tool calls; reads/edits are deduped by path and failed
-  ones are not counted; `shall_tool` calls count as commands. The Working orb is hidden while a timeline
-  is active. `data-message-id` stays on each block so search focus can expand the timeline and flash it.
+  ones are not counted; `shall_tool` calls count as commands. The Working orb stays visible while a
+  timeline is active. `data-message-id` stays on each block so search focus can expand the timeline and
+  flash it.
 * Finished turns end with a quiet action row: copy (green check on success), like, dislike (both animate
   and mark the chosen reaction with a check), retry (latest turn only), and a `…` menu with sent/completed
   date/time, working time, output size, and copy input/output/turn. The completion time also appears above

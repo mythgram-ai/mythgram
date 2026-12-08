@@ -1090,7 +1090,7 @@ function AssistantTurn({
         </div>
       )}
 
-      {active && !activeGroup && <Working />}
+      {active && <Working />}
       {stopped && <div className="assistant-note">Stopped</div>}
       {!active && visible.length > 0 && (
         <TurnActions
