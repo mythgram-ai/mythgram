@@ -4,6 +4,7 @@ import type {
   ExportPayload,
   ModelInfo,
   ProviderSummary,
+  QueuedPrompt,
   SearchResult,
   SessionMeta,
   SessionSummary,
@@ -32,11 +33,13 @@ export const api = {
     request<{ session: SessionMeta }>("/sessions", { method: "POST", body: JSON.stringify(body) }),
   snapshot: (id: string) => request<Snapshot>(`/sessions/${id}`),
   sendMessage: (id: string, text: string, attachments: Attachment[] = []) =>
-    request<{ ok: boolean; queued: boolean }>(`/sessions/${id}/messages`, {
+    request<{ ok: boolean; queued: boolean; queue?: QueuedPrompt[] }>(`/sessions/${id}/messages`, {
       method: "POST",
       body: JSON.stringify({ text, attachments }),
     }),
   abort: (id: string) => request<{ ok: boolean }>(`/sessions/${id}/abort`, { method: "POST" }),
+  removeQueued: (id: string, queueId: string) =>
+    request<{ ok: boolean }>(`/sessions/${id}/queue/${encodeURIComponent(queueId)}`, { method: "DELETE" }),
   retry: (id: string) => request<{ queued: boolean }>(`/sessions/${id}/retry`, { method: "POST" }),
   fork: (id: string) => request<{ session: SessionMeta }>(`/sessions/${id}/fork`, { method: "POST" }),
   setArchived: (id: string, archived: boolean) =>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api.ts";
+import { clearDraft, HOME_DRAFT_KEY, usePersistentDraft } from "../lib/drafts.ts";
 import type { Attachment, SettingsResponse } from "../lib/types.ts";
 import { PromptBox } from "../components/PromptBox.tsx";
 
@@ -13,7 +14,7 @@ interface Props {
 
 export function Home({ settings, onOpenSettings, refreshSessions, refreshSettings }: Props) {
   const navigate = useNavigate();
-  const [text, setText] = useState("");
+  const [text, setText] = usePersistentDraft(HOME_DRAFT_KEY);
   const [workspace, setWorkspace] = useState(settings?.settings.default_workspace ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +35,7 @@ export function Home({ settings, onOpenSettings, refreshSessions, refreshSetting
         providerId,
         modelId,
       });
+      clearDraft(HOME_DRAFT_KEY);
       refreshSessions();
       navigate(`/chat/session=${session.id}`, { state: { draft: value, attachments } });
     } catch (err) {

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Maximize2 } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { SessionStream } from "../lib/stream.ts";
+import { chatDraftKey, clearDraft, usePersistentDraft } from "../lib/drafts.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { NEW_ISSUE_URL } from "../lib/links.ts";
 import { downloadChatJson, downloadHtml, downloadMarkdown, printConversation } from "../lib/exportChat.ts";
@@ -14,6 +15,7 @@ import { ContextDashboard } from "../components/ContextDashboard.tsx";
 import { ExportChatDialog } from "../components/ExportChatDialog.tsx";
 import { MessageList } from "../components/Messages.tsx";
 import { PromptBox } from "../components/PromptBox.tsx";
+import { QueuedPrompts } from "../components/QueuedPrompts.tsx";
 import { SearchDialog } from "../components/SearchDialog.tsx";
 
 interface Props {
@@ -30,7 +32,8 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
   const navigate = useNavigate();
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const streamRef = useRef<SessionStream | null>(null);
-  const [text, setText] = useState("");
+  const draftKey = chatDraftKey(id);
+  const [text, setText] = usePersistentDraft(draftKey);
   const [error, setError] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -70,6 +73,8 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
     void (async () => {
       try {
         await api.sendMessage(id, draft.draft ?? "", draft.attachments ?? []);
+        setText("");
+        clearDraft(draftKey);
         refreshSessions();
       } catch (err) {
         setError((err as Error).message);
@@ -105,6 +110,7 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
     try {
       await api.sendMessage(id, value, attachments);
       setText("");
+      clearDraft(draftKey);
       refreshSessions();
     } catch (err) {
       setError((err as Error).message);
@@ -114,6 +120,16 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
   const abort = async () => {
     if (!id) return;
     await api.abort(id);
+  };
+
+  const removeQueued = async (queueId: string) => {
+    if (!id) return;
+    setError(null);
+    try {
+      await api.removeQueued(id, queueId);
+    } catch (err) {
+      setError((err as Error).message);
+    }
   };
 
   const retry = async () => {
@@ -270,6 +286,7 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
     setDeleteBusy(true);
     try {
       await api.remove(id);
+      clearDraft(draftKey);
       refreshSessions();
       setDeleteOpen(false);
       navigate("/", { replace: true });
@@ -355,6 +372,10 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
 
       <div className="composer">
         <div className="composer-inner">
+          <QueuedPrompts
+            items={stream?.queuedMessages ?? []}
+            onRemove={(queueId) => void removeQueued(queueId)}
+          />
           <PromptBox
             value={text}
             onChange={setText}

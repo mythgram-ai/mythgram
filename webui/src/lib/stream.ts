@@ -1,5 +1,5 @@
 import { api } from "./api.ts";
-import type { MessageView, SessionMeta, SessionStatus, ToolCallView } from "./types.ts";
+import type { MessageView, QueuedPrompt, SessionMeta, SessionStatus, ToolCallView } from "./types.ts";
 
 interface StoredEvent {
   seq: number;
@@ -30,6 +30,7 @@ export class SessionStream {
   persistedSeq = 0;
   running = false;
   queued = 0;
+  queuedMessages: QueuedPrompt[] = [];
   usage = { prompt: 0, completion: 0, total: 0 };
   loading = true;
   error: string | null = null;
@@ -94,6 +95,7 @@ export class SessionStream {
     this.updatedAt = meta.updatedAt;
     this.persistedSeq = meta.persistedSeq;
     this.running = meta.running;
+    this.queuedMessages = meta.queuedMessages ?? [];
     this.queued = meta.queued;
     this.usage = meta.usage;
     this.byId.clear();
@@ -117,6 +119,7 @@ export class SessionStream {
     this.updatedAt = meta.updatedAt;
     this.persistedSeq = meta.persistedSeq;
     this.running = meta.running;
+    this.queuedMessages = meta.queuedMessages ?? [];
     this.queued = meta.queued;
     this.usage = meta.usage;
     this.notify();
@@ -224,6 +227,10 @@ export class SessionStream {
         this.byId.set(message.id, message);
         break;
       }
+      case "queue":
+        this.queuedMessages = payload.items ?? [];
+        this.queued = this.queuedMessages.length;
+        break;
       case "cleared":
         this.closeStream();
         void this.open(this.id);

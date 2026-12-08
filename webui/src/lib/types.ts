@@ -9,6 +9,13 @@ export interface Attachment {
   isDirectory?: boolean;
 }
 
+export interface QueuedPrompt {
+  id: string;
+  text: string;
+  attachments: Attachment[];
+  createdAt: number;
+}
+
 export interface ToolCallView {
   id: string;
   name: string;
@@ -51,6 +58,7 @@ export interface SessionMeta {
   usage: { prompt: number; completion: number; total: number };
   running: boolean;
   queued: number;
+  queuedMessages: QueuedPrompt[];
 }
 
 export interface Snapshot {

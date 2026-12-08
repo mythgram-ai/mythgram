@@ -64,6 +64,7 @@ export class Agent {
       }
       session.setStatus("idle");
     } catch (err) {
+      session.clearQueue();
       if ((err as Error)?.name === "AbortError" || session.controller.signal.aborted) {
         session.setStatus("aborted");
       } else {

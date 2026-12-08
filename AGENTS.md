@@ -168,7 +168,8 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── ClearConversationDialog.tsx ← per-turn selection or clear-all confirmation
         │   ├── SearchDialog.tsx ← in-chat/all-chats search with message focus
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
-        │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop
+        │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop/add-to-queue
+        │   ├── QueuedPrompts.tsx ← pending prompt list above the chat composer with remove actions
         │   ├── ModelPicker.tsx ← current provider's model list with search + switch
         │   ├── ProviderLogo.tsx ← provider favicon/initials logo and website link (shared by settings and composer)
         │   ├── Sidebar.tsx    ← 52px icon rail that expands into a chat-history sidebar with per-chat menu
@@ -178,6 +179,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         ├── lib/
         │   ├── api.ts         ← typed fetch wrapper for every endpoint
         │   ├── clipboard.ts   ← copy helper with a `document.execCommand` fallback
+        │   ├── drafts.ts      ← localStorage-backed Home/chat prompt drafts
         │   ├── exportChat.ts  ← Markdown/HTML/JSON builders, downloads and print
         │   ├── links.ts       ← repository and new-issue URLs
         │   ├── stream.ts      ← SessionStream: snapshot + SSE, rAF batching, dedupe by seq
@@ -293,7 +295,9 @@ by `materialize()` in `src/session/events.ts`.
 * **Abort** (`POST /api/sessions/:id/abort`): cancels that session's `AbortController` (in-flight LLM
   request and running tools), kills session-owned shells, flushes deltas. Only that session is affected.
 * **Queue**: messages sent while `running` are queued and executed as the next turn of the same run, so
-  steering does not interrupt generation.
+  steering does not interrupt generation. The queue is exposed through `queuedMessages` in the snapshot
+  and a live `queue` event; the chat composer shows an **Add to queue** action and a removable list of
+  pending prompts. `abort`/errors clear the queue so nothing can be left stranded after a run ends.
 * **Snapshot + replay**: `GET /api/sessions/:id` → `{session, messages, lastSeq}`;
   `GET /api/sessions/:id/events?after=<seq>` streams `id: <seq>` + JSON rows. If `after` is older than
   `persisted_seq`, the server emits `event: reset` and closes; the client re-snapshots. Subscription is
@@ -401,7 +405,8 @@ Models, metadata, settings UI and streaming all derive from the definition.
 | `GET` | `/api/sessions/:id` | snapshot `{session, messages, lastSeq}` |
 | `GET` | `/api/sessions/:id/events?after=` | **SSE** replay + live; `Last-Event-ID` honoured; `event: reset` on gap |
 | `POST` | `/api/sessions/:id/messages` | `{text, attachments?}` → starts or queues a turn |
-| `POST` | `/api/sessions/:id/abort` | abort only this session |
+| `POST` | `/api/sessions/:id/abort` | abort only this session; clears its queued prompts |
+| `DELETE` | `/api/sessions/:id/queue/:queueId` | remove one pending queued prompt |
 | `POST` | `/api/sessions/:id/retry` | re-run the latest user turn; hides the superseded assistant rows |
 | `POST` | `/api/sessions/:id/fork` | clone the persisted event log into a new independent session (`Fork of …`) |
 | `POST` | `/api/sessions/:id/clear` | `{all?}` or `{turnIds?}`; deletes turns, resets usage, emits `cleared` |
@@ -495,6 +500,8 @@ Single source of truth for one session's view.
   snapshots and reloads keep the same duration.
 * `es.onerror` lets EventSource auto-reconnect (`retry: 1000` from the server); `?after=` /
   `Last-Event-ID` guarantee no gaps or duplicates.
+* `queue` events replace `queuedMessages`; the snapshot carries the same list so a refresh re-renders
+  pending prompts without relying on replay.
 
 ### Rendering
 
@@ -544,6 +551,12 @@ Single source of truth for one session's view.
 * The chat header has a context icon that opens `ContextDashboard` (usage ring, prompt/completion/total/remaining tokens, context window, model/provider/workspace and conversation counts; display only).
 * The composer model chip renders the active provider's logo before the model id. `/api/settings`
   includes each provider's `baseUrl` and `docsUrl` so the UI can resolve the logo without another call.
+* While the agent is running, the composer keeps the stop button and adds an **Add to queue** button as
+  soon as there is text or an attachment. `QueuedPrompts` lists pending prompts above the composer with
+  a remove action; the backend drains them FIFO after the current turn. Enter queues instead of aborting.
+* Home and chat drafts are persisted in `localStorage` (`mythgram.draft.home`,
+  `mythgram.draft.chat.<sessionId>`) by `lib/drafts.ts`; a successful send clears the matching key. The
+  Home → Chat handoff still passes the draft once through router state.
 
 ### Settings
 
@@ -596,6 +609,7 @@ live inside `.app`, so they scale and remain centered with the rest of the UI.
 | `tool_result` | `toolCallId`, `name`, `output`, `isError`, `durationMs` |
 | `message_end` | `messageId`, `finishReason?` |
 | `retry` | `userMessageId` — assistant rows after that user message become `superseded` |
+| `queue` | `items` — current pending prompts (`id`, `text`, `attachments`, `createdAt`) |
 | `cleared` | `all`, `turnIds?` — the event log was rewritten; `SessionStream` re-snapshots |
 | `usage` | `promptTokens`, `completionTokens`, `totalTokens`, `cachedTokens?`, `contextWindow?` |
 | `error` | `message` |

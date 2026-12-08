@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, formatBytes } from "../lib/api.ts";
 import type { Attachment } from "../lib/types.ts";
-import { ArrowUp, CirclePlus, Folder, Paperclip, Square } from "lucide-react";
+import { ArrowUp, CirclePlus, Folder, ListPlus, Paperclip, Square } from "lucide-react";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { ProviderLogo, type ProviderLogoSource } from "./ProviderLogo.tsx";
 import { WorkspacePicker } from "./WorkspacePicker.tsx";
@@ -94,12 +94,10 @@ export function PromptBox({
     }
   };
 
+  const hasContent = Boolean(value.trim() || attachments.length);
+
   const submit = () => {
-    if (busy) {
-      onAbort?.();
-      return;
-    }
-    if (!value.trim() && attachments.length === 0) return;
+    if (!hasContent) return;
     onSubmit(value.trim(), attachments);
     setAttachments([]);
   };
@@ -226,16 +224,43 @@ export function PromptBox({
           <span className="chip-label">{modelId ?? "Select model"}</span>
         </button>
 
-        <button
-          type="button"
-          className={`send-btn${busy ? " stop" : ""}`}
-          onClick={submit}
-          disabled={!busy && !value.trim() && attachments.length === 0}
-          title={busy ? "Stop agent" : "Send message"}
-          aria-label={busy ? "Stop agent" : "Send message"}
-        >
-          {busy ? <Square size={19} fill="currentColor" /> : <ArrowUp size={19} />}
-        </button>
+        <div className="prompt-actions">
+          {busy && hasContent && (
+            <button
+              type="button"
+              className="queue-btn"
+              onClick={submit}
+              disabled={uploading}
+              title="Add to queue"
+              aria-label="Add to queue"
+            >
+              <ListPlus size={15} />
+              <span>Add to queue</span>
+            </button>
+          )}
+          {busy ? (
+            <button
+              type="button"
+              className="send-btn stop"
+              onClick={() => onAbort?.()}
+              title="Stop agent"
+              aria-label="Stop agent"
+            >
+              <Square size={19} fill="currentColor" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="send-btn"
+              onClick={submit}
+              disabled={!hasContent}
+              title="Send message"
+              aria-label="Send message"
+            >
+              <ArrowUp size={19} />
+            </button>
+          )}
+        </div>
       </div>
 
       {(pickerOpen || modelPickerOpen) && (

@@ -9,6 +9,13 @@ export interface Attachment {
   isDirectory?: boolean;
 }
 
+export interface QueuedPrompt {
+  id: string;
+  text: string;
+  attachments: Attachment[];
+  createdAt: number;
+}
+
 export type AgentEvent =
   | { type: "status"; status: SessionStatus }
   | { type: "user_message"; messageId: string; text: string; attachments?: Attachment[] }
@@ -20,6 +27,7 @@ export type AgentEvent =
   | { type: "tool_result"; toolCallId: string; name: string; output: string; isError: boolean; durationMs: number }
   | { type: "message_end"; messageId: string; finishReason?: string | null }
   | { type: "retry"; userMessageId: string }
+  | { type: "queue"; items: QueuedPrompt[] }
   | { type: "cleared"; all: boolean; turnIds?: string[] }
   | {
       type: "usage";

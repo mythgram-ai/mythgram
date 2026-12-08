@@ -215,13 +215,13 @@ class SessionManager {
     const session = await this.getOrLoad(id);
     if (!session) throw new Error(`Session not found: ${id}`);
     if (session.running) {
-      session.queueMessage(text, attachments);
-      return { queued: true };
+      session.queueMessage(text, attachments, false, true);
+      return { queued: true, queue: session.queueSnapshot() };
     }
     session.running = true;
     try {
       const opts = await this.resolveOptions(session);
-      session.queueMessage(text, attachments);
+      session.queueMessage(text, attachments, false, false);
       const agent = new Agent(session, opts);
       agent
         .run()
@@ -320,6 +320,12 @@ class SessionManager {
     return true;
   }
 
+  async removeQueued(id: string, queueId: string) {
+    const session = await this.getOrLoad(id);
+    if (!session) throw new Error("Session not found.");
+    return session.removeQueued(queueId);
+  }
+
   /** Re-run the latest user turn without appending a duplicate user message. */
   async retry(id: string) {
     const session = await this.getOrLoad(id);
@@ -349,7 +355,7 @@ class SessionManager {
     session.emit({ type: "retry", userMessageId: payload.messageId });
     session.setStatus("running");
     session.running = true;
-    session.queueMessage(payload.text ?? "", payload.attachments ?? [], true);
+    session.queueMessage(payload.text ?? "", payload.attachments ?? [], true, false);
 
     const agent = new Agent(session, opts);
     agent
@@ -406,6 +412,7 @@ class SessionManager {
     const session = await this.getOrLoad(id);
     if (!session) throw new Error("Session not found.");
     if (session.running) throw new Error("Stop the agent before clearing the conversation.");
+    session.clearQueue();
     await this.flushSession(session, true);
 
     const oldLast = session.seq;

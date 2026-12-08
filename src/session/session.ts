@@ -1,6 +1,6 @@
 import { newId } from "../util/ids.ts";
 import type { ChatMessage } from "../providers/types.ts";
-import type { Attachment, AgentEvent, MessageView, SessionStatus, StoredEvent } from "./events.ts";
+import type { Attachment, AgentEvent, MessageView, QueuedPrompt, SessionStatus, StoredEvent } from "./events.ts";
 import { materialize } from "./events.ts";
 import { publish } from "./bus.ts";
 import type { SessionRow } from "../db/repo.ts";
@@ -8,9 +8,7 @@ import { createLogger } from "../util/logger.ts";
 
 const log = createLogger("session");
 
-export interface QueuedMessage {
-  text: string;
-  attachments: Attachment[];
+export interface QueuedMessage extends QueuedPrompt {
   retry?: boolean;
 }
 
@@ -186,12 +184,39 @@ export class AgentSession {
     this.conversation.push({ role: "user", content: this.userContent(text, attachments) });
   }
 
-  queueMessage(text: string, attachments: Attachment[] = [], retry = false) {
-    this.queue.push({ text, attachments, retry });
+  queueMessage(text: string, attachments: Attachment[] = [], retry = false, notify = true): QueuedMessage {
+    const item: QueuedMessage = { id: newId("q"), text, attachments, createdAt: Date.now(), retry };
+    this.queue.push(item);
+    if (notify) this.emitQueue();
+    return item;
   }
 
   takeQueued(): QueuedMessage | undefined {
-    return this.queue.shift();
+    const next = this.queue.shift();
+    if (next) this.emitQueue();
+    return next;
+  }
+
+  removeQueued(id: string): boolean {
+    const index = this.queue.findIndex((item) => item.id === id);
+    if (index === -1) return false;
+    this.queue.splice(index, 1);
+    this.emitQueue();
+    return true;
+  }
+
+  clearQueue() {
+    if (!this.queue.length) return;
+    this.queue = [];
+    this.emitQueue();
+  }
+
+  queueSnapshot(): QueuedPrompt[] {
+    return this.queue.map(({ id, text, attachments, createdAt }) => ({ id, text, attachments, createdAt }));
+  }
+
+  private emitQueue() {
+    this.emit({ type: "queue", items: this.queueSnapshot() });
   }
 
   get queuedCount() {
@@ -200,6 +225,7 @@ export class AgentSession {
 
   abort() {
     this.controller.abort();
+    this.clearQueue();
     this.flushDeltas();
   }
 
@@ -246,6 +272,7 @@ export class AgentSession {
       usage: this.usage,
       running: this.running,
       queued: this.queue.length,
+      queuedMessages: this.queueSnapshot(),
     };
   }
 }

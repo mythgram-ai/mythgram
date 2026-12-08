@@ -118,6 +118,16 @@ sessionsRouter.post("/:id/abort", async (req, res, next) => {
   }
 });
 
+sessionsRouter.delete("/:id/queue/:queueId", async (req, res, next) => {
+  try {
+    const ok = await manager.removeQueued(req.params.id, req.params.queueId);
+    res.json({ ok });
+  } catch (err) {
+    if ((err as Error).message === "Session not found.") return res.status(404).json({ error: "Session not found" });
+    next(err);
+  }
+});
+
 sessionsRouter.post("/:id/retry", async (req, res) => {
   try {
     res.json(await manager.retry(req.params.id));
