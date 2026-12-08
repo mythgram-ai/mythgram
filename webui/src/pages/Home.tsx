@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api.ts";
+import { isMobileInput } from "../lib/device.ts";
 import { clearDraft, HOME_DRAFT_KEY, usePersistentDraft } from "../lib/drafts.ts";
 import type { Attachment, SettingsResponse } from "../lib/types.ts";
 import { PromptBox } from "../components/PromptBox.tsx";
@@ -14,6 +15,7 @@ interface Props {
 
 export function Home({ settings, onOpenSettings, refreshSessions, refreshSettings }: Props) {
   const navigate = useNavigate();
+  const mobileInput = useRef(isMobileInput()).current;
   const [text, setText] = usePersistentDraft(HOME_DRAFT_KEY);
   const [workspace, setWorkspace] = useState(settings?.settings.default_workspace ?? "");
   const [busy, setBusy] = useState(false);
@@ -84,7 +86,11 @@ export function Home({ settings, onOpenSettings, refreshSessions, refreshSetting
         {error && <div className="error-box">{error}</div>}
 
         <div className="prompt-hint">
-          {busy ? "Starting session…" : "Enter to send · Shift+Enter for a new line"}
+          {busy
+            ? "Starting session…"
+            : mobileInput
+              ? "Tap send to submit"
+              : "Enter to send · Shift+Enter for a new line"}
         </div>
       </div>
     </div>

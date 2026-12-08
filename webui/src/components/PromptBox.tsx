@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, formatBytes } from "../lib/api.ts";
+import { isMobileInput } from "../lib/device.ts";
 import type { Attachment } from "../lib/types.ts";
 import { ArrowUp, CirclePlus, Folder, ListPlus, Paperclip, Square } from "lucide-react";
 import { ModelPicker } from "./ModelPicker.tsx";
@@ -46,6 +47,7 @@ export function PromptBox({
   const textarea = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
+  const mobileInput = useRef(isMobileInput()).current;
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
@@ -137,7 +139,7 @@ export function PromptBox({
         placeholder={placeholder ?? "Give the agent a task…"}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
+          if (e.key === "Enter" && !e.shiftKey && !mobileInput) {
             e.preventDefault();
             submit();
           }

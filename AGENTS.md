@@ -179,6 +179,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         ├── lib/
         │   ├── api.ts         ← typed fetch wrapper for every endpoint
         │   ├── clipboard.ts   ← copy helper with a `document.execCommand` fallback
+        │   ├── device.ts      ← coarse-pointer / mobile user-agent detection for input behavior
         │   ├── drafts.ts      ← localStorage-backed Home/chat prompt drafts
         │   ├── exportChat.ts  ← Markdown/HTML/JSON builders, downloads and print
         │   ├── links.ts       ← repository and new-issue URLs
@@ -554,6 +555,7 @@ Single source of truth for one session's view.
 * While the agent is running, the composer keeps the stop button and adds an **Add to queue** button as
   soon as there is text or an attachment. `QueuedPrompts` lists pending prompts above the composer with
   a remove action; the backend drains them FIFO after the current turn. Enter queues instead of aborting.
+  On coarse-pointer/mobile input, Enter inserts a newline and sending requires the send button.
 * Home and chat drafts are persisted in `localStorage` (`mythgram.draft.home`,
   `mythgram.draft.chat.<sessionId>`) by `lib/drafts.ts`; a successful send clears the matching key. The
   Home → Chat handoff still passes the draft once through router state.
