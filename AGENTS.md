@@ -154,7 +154,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
     └── src/
         ├── main.tsx           ← StrictMode + router
         ├── App.tsx            ← layout, icon rail, WS subscription, routes (/chat/*, /settings, /archive, /side-by-side)
-        ├── pages/Home.tsx     ← prompt box with workspace/model pickers → /chat/session=<id>
+        ├── pages/Home.tsx     ← prompt box with workspace/model pickers, Home-only brand + V1 badge → /chat/session=<id>
         ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context dashboard, draft handoff, header menu, dialogs
         ├── pages/Settings.tsx ← settings page: Models / Preferences / Data / About, providers, logos, effort, chat import
         ├── pages/Archive.tsx  ← archived chat list with Unarchive
@@ -455,6 +455,8 @@ Models, metadata, settings UI and streaming all derive from the definition.
 * `/chat/session=<id>` → `Chat`. **Not a React Router param.** `App.tsx` matches `/chat/*` and parses
   `location.pathname`. Do not "fix" it into `:id`. `ChatRoute` keys `Chat` by id so switching chats
   resets local state.
+* Home shows a top-left `Mythgram` wordmark with a minimal `V1` badge only while the sidebar is closed.
+  The sidebar's open state lives in `Shell` so the Home brand can hide immediately when it expands.
 * Home send flow: `navigate('/chat/session=' + id, {state:{draft, attachments}})`; `Chat` consumes the
   draft exactly once — guarded by a ref, because StrictMode double-invokes effects (unguarded = double send).
 

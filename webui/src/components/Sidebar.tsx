@@ -9,6 +9,8 @@ import { Logo } from "./Logo.tsx";
 interface Props {
   sessions: SessionSummary[];
   settings: SettingsResponse | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onNewChat: () => void;
   onOpenSettings: () => void;
   refreshSessions: () => void;
@@ -25,10 +27,10 @@ function timeAgo(ts: number): string {
   return `${Math.round(hours / 24)}d`;
 }
 
-export function Sidebar({ sessions, settings, onNewChat, onOpenSettings, refreshSessions, refreshSettings }: Props) {
+export function Sidebar({ sessions, settings, open, onOpenChange, onNewChat, onOpenSettings, refreshSessions, refreshSettings }: Props) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [open, setOpen] = useState(false);
+  const setOpen = onOpenChange;
   const [pendingDelete, setPendingDelete] = useState<SessionSummary | null>(null);
   const [chatMenu, setChatMenu] = useState<{ session: SessionSummary; top: number; left: number } | null>(null);
   const [, setNow] = useState(Date.now());

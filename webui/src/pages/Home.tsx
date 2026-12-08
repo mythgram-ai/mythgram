@@ -8,12 +8,13 @@ import { PromptBox } from "../components/PromptBox.tsx";
 
 interface Props {
   settings: SettingsResponse | null;
+  sidebarOpen: boolean;
   onOpenSettings: () => void;
   refreshSessions: () => void;
   refreshSettings: () => void;
 }
 
-export function Home({ settings, onOpenSettings, refreshSessions, refreshSettings }: Props) {
+export function Home({ settings, sidebarOpen, onOpenSettings, refreshSessions, refreshSettings }: Props) {
   const navigate = useNavigate();
   const mobileInput = useRef(isMobileInput()).current;
   const [text, setText] = usePersistentDraft(HOME_DRAFT_KEY);
@@ -58,6 +59,13 @@ export function Home({ settings, onOpenSettings, refreshSessions, refreshSetting
 
   return (
     <div className="home">
+      {!sidebarOpen && (
+        <div className="home-brand">
+          <span className="home-brand-name">Mythgram</span>
+          <span className="home-brand-version">V1</span>
+        </div>
+      )}
+
       <div className="home-inner">
         <div className="hero">
           <h1>What should Mythgram do?</h1>

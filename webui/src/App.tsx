@@ -21,6 +21,7 @@ function ChatRoute(props: Omit<React.ComponentProps<typeof Chat>, "id">) {
 function Shell() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [settings, setSettings] = useState<SettingsResponse | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = useNavigate();
 
   const refreshSessions = useCallback(() => {
@@ -77,6 +78,8 @@ function Shell() {
       <Sidebar
         sessions={sessions}
         settings={settings}
+        open={sidebarOpen}
+        onOpenChange={setSidebarOpen}
         onNewChat={() => navigate("/")}
         onOpenSettings={() => navigate("/settings")}
         refreshSessions={refreshSessions}
@@ -86,7 +89,15 @@ function Shell() {
       <Routes>
         <Route
           path="/"
-          element={<Home settings={settings} onOpenSettings={() => navigate("/settings")} refreshSessions={refreshSessions} refreshSettings={refreshSettings} />}
+          element={
+            <Home
+              settings={settings}
+              sidebarOpen={sidebarOpen}
+              onOpenSettings={() => navigate("/settings")}
+              refreshSessions={refreshSessions}
+              refreshSettings={refreshSettings}
+            />
+          }
         />
         <Route
           path="/settings"
