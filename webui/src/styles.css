@@ -1203,13 +1203,20 @@ button.chip:hover {
 }
 
 .send-btn.stop {
-  background: rgba(255, 95, 86, 0.14);
+  background: var(--surface-3);
   color: var(--danger);
-  box-shadow: inset 0 0 0 1px rgba(255, 95, 86, 0.35);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
 .send-btn.stop:hover:not(:disabled) {
-  background: rgba(255, 95, 86, 0.22);
+  background: rgba(255, 95, 86, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 95, 86, 0.45);
+}
+
+.send-btn.stop svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 0;
 }
 
 .send-btn:disabled {
