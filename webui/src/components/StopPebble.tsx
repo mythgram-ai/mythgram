@@ -23,7 +23,7 @@ export function StopPebble() {
       >
         <defs>
           <clipPath id={clip}>
-            <path d={LOGO_BODY} />
+            <path className="stop-pebble-shape" d={LOGO_BODY} />
           </clipPath>
           <radialGradient id={pink} cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#ffe0e8" />
@@ -76,7 +76,7 @@ export function StopPebble() {
           <rect x="-108" y="-94" width="216" height="192" fill={`url(#${vignette})`} />
         </g>
 
-        <path d={LOGO_BODY} fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="3" />
+        <path className="stop-pebble-shape" d={LOGO_BODY} fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="3" />
       </svg>
     </span>
   );
