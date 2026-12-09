@@ -5,6 +5,7 @@ import type { Attachment } from "../lib/types.ts";
 import { ArrowUp, CirclePlus, Folder, ListPlus, Paperclip, Square } from "lucide-react";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { ProviderLogo, type ProviderLogoSource } from "./ProviderLogo.tsx";
+import { StopPebble } from "./StopPebble.tsx";
 import { WorkspacePicker } from "./WorkspacePicker.tsx";
 
 interface Props {
@@ -248,7 +249,8 @@ export function PromptBox({
               title="Stop agent"
               aria-label="Stop agent"
             >
-              <Square size={19} fill="currentColor" />
+              <StopPebble />
+              <Square className="stop-glyph" size={19} fill="currentColor" />
             </button>
           ) : (
             <button
