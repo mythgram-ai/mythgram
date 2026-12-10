@@ -16,6 +16,13 @@ import { fetchTextFromImage } from "./fetch_text_from_image/tool.ts";
 import { createSkillTool } from "./create_skill/tool.ts";
 import { listSkillsTool } from "./list_skills/tool.ts";
 import { shallTool } from "./shall_tool/tool.ts";
+import { saveArtifactsTool } from "./save_artifacts/tool.ts";
+import { listArtifactsTool } from "./list_artifacts/tool.ts";
+import { showArtifactToUserTool } from "./show_artifact_to_user/tool.ts";
+import { organizeSlidesTool } from "./organize_slides/tool.ts";
+import { manageSlidesTool } from "./manage_slides/tool.ts";
+import { presentSlidesTool } from "./present_slides/tool.ts";
+import { presentDesignTool } from "./present_design/tool.ts";
 
 export const ALL_TOOLS: ToolDef[] = [
   fileWrite,
@@ -33,6 +40,13 @@ export const ALL_TOOLS: ToolDef[] = [
   createSkillTool,
   listSkillsTool,
   shallTool,
+  saveArtifactsTool,
+  listArtifactsTool,
+  showArtifactToUserTool,
+  organizeSlidesTool,
+  manageSlidesTool,
+  presentSlidesTool,
+  presentDesignTool,
 ] as ToolDef[];
 
 const byName = new Map(ALL_TOOLS.map((t) => [t.name, t]));

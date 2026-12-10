@@ -16,7 +16,15 @@ import { uploadsRouter } from "./routes/uploads.ts";
 import { modelsRouter } from "./routes/models.ts";
 import { searchRouter } from "./routes/search.ts";
 import { skillsRouter } from "./routes/skills.ts";
+import { artifactsRouter } from "./routes/artifacts.ts";
+import { slidesRouter } from "./routes/slides.ts";
+import { designsRouter } from "./routes/designs.ts";
+import { workspaceRouter } from "./routes/workspace.ts";
+import { handleTerminalUpgrade, isSameOriginRequest } from "./terminal.ts";
 import { ensureSkillsStore } from "../skills/index.ts";
+import { ensureArtifactsStore } from "../artifacts/index.ts";
+import { ensureSlidesStore } from "../slides/index.ts";
+import { ensureDesignsStore } from "../designs/index.ts";
 import { createLogger } from "../util/logger.ts";
 
 const log = createLogger("server");
@@ -25,6 +33,11 @@ const PORT = Number(process.env.PORT ?? 1000);
 async function main() {
   ensureDatadir();
   const skills = await ensureSkillsStore();
+  const [artifacts, slideProjects, designs] = await Promise.all([
+    ensureArtifactsStore(),
+    ensureSlidesStore(),
+    ensureDesignsStore(),
+  ]);
   const info = await db.init();
   await manager.init();
 
@@ -67,6 +80,10 @@ async function main() {
   app.use("/api/models", modelsRouter);
   app.use("/api/search", searchRouter);
   app.use("/api/skills", skillsRouter);
+  app.use("/api/artifacts", artifactsRouter);
+  app.use("/api/slides", slidesRouter);
+  app.use("/api/designs", designsRouter);
+  app.use("/api/workspace", workspaceRouter);
 
   const webuiDist = join(datadir.root, "webui", "dist");
   if (existsSync(join(webuiDist, "index.html"))) {
@@ -83,7 +100,26 @@ async function main() {
   });
 
   const server = createServer(app);
-  const wss = new WebSocketServer({ server, path: "/api/ws" });
+  const wss = new WebSocketServer({ noServer: true });
+
+  server.on("upgrade", (req, socket, head) => {
+    if (!isSameOriginRequest(req)) {
+      socket.destroy();
+      return;
+    }
+    let pathname = "";
+    try {
+      pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+    } catch {
+      socket.destroy();
+      return;
+    }
+    if (pathname === "/api/ws") {
+      wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+      return;
+    }
+    if (!handleTerminalUpgrade(req, socket, head)) socket.destroy();
+  });
 
   wss.on("connection", (ws) => {
     manager
@@ -103,6 +139,9 @@ async function main() {
     log.info(`sqlite ${info.version} (${info.driver}) at ${datadir.databaseFile}`);
     log.info(`datadir ${datadir.path}`);
     log.info(`skills ${skills.length} registered in ${datadir.skillsFile}`);
+    log.info(
+      `artifacts ${artifacts.length} · slide projects ${slideProjects.length} · designs ${designs.length} in ${datadir.path}`,
+    );
   });
 
   server.on("error", (err: NodeJS.ErrnoException) => {

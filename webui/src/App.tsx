@@ -9,6 +9,9 @@ import { Chat } from "./pages/Chat.tsx";
 import { SettingsPage } from "./pages/Settings.tsx";
 import { ArchivePage } from "./pages/Archive.tsx";
 import { SkillsPage } from "./pages/Skills.tsx";
+import { ArtifactsPage } from "./pages/Artifacts.tsx";
+import { SlidesPage } from "./pages/Slides.tsx";
+import { DesignsPage } from "./pages/Designs.tsx";
 import { SideBySide } from "./pages/SideBySide.tsx";
 
 function ChatRoute(props: Omit<React.ComponentProps<typeof Chat>, "id">) {
@@ -117,6 +120,9 @@ function Shell() {
         />
         <Route path="/archive" element={<ArchivePage sessions={sessions} refreshSessions={refreshSessions} />} />
         <Route path="/skills" element={<SkillsPage />} />
+        <Route path="/artifacts" element={<ArtifactsPage />} />
+        <Route path="/slides" element={<SlidesPage />} />
+        <Route path="/designs" element={<DesignsPage />} />
         <Route
           path="/side-by-side"
           element={

@@ -1,5 +1,9 @@
 import type {
+  Artifact,
+  ArtifactsResponse,
   Attachment,
+  Design,
+  DesignsResponse,
   DirListing,
   ExportPayload,
   ModelInfo,
@@ -13,7 +17,11 @@ import type {
   SkillDetail,
   SkillsImportResult,
   SkillsResponse,
+  SlideProject,
+  SlidesResponse,
   Snapshot,
+  WorkspaceFile,
+  WorkspaceListing,
 } from "./types.ts";
 
 const BASE = "/api";
@@ -76,6 +84,49 @@ export const api = {
   repairSkills: () => request<SkillsResponse>("/skills/repair", { method: "POST" }),
   skillsRegistry: () =>
     request<{ registry: unknown; skillsDir: string; skillsFile: string; skills: Skill[] }>("/skills/registry"),
+
+  artifacts: () => request<ArtifactsResponse>("/artifacts"),
+  artifact: (id: string) => request<{ artifact: Artifact }>(`/artifacts/${encodeURIComponent(id)}`),
+  artifactContent: (id: string) =>
+    request<{ artifact: Artifact; content: string }>(`/artifacts/${encodeURIComponent(id)}?raw=1`),
+  createArtifact: (body: { filePath: string; title: string; description: string; type: string }) =>
+    request<{ artifact: Artifact } & ArtifactsResponse>("/artifacts", { method: "POST", body: JSON.stringify(body) }),
+  updateArtifact: (id: string, body: { title?: string; description?: string }) =>
+    request<{ artifact: Artifact }>(`/artifacts/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  deleteArtifact: (id: string) =>
+    request<{ deleted: boolean; artifacts: Artifact[] }>(`/artifacts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  slides: () => request<SlidesResponse>("/slides"),
+  slideProject: (id: string) =>
+    request<{ project: SlideProject }>(`/slides/${encodeURIComponent(id)}`),
+  renameSlideProject: (id: string, name: string) =>
+    request<{ project: SlideProject }>(`/slides/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
+  deleteSlideProject: (id: string) =>
+    request<{ deleted: boolean; projects: SlideProject[] }>(`/slides/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+
+  designs: () => request<DesignsResponse>("/designs"),
+  design: (id: string) => request<{ design: Design }>(`/designs/${encodeURIComponent(id)}`),
+  updateDesign: (id: string, body: { name?: string; description?: string }) =>
+    request<{ design: Design }>(`/designs/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  deleteDesign: (id: string) =>
+    request<{ deleted: boolean; designs: Design[] }>(`/designs/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  workspaceList: (path: string, root: string) =>
+    request<WorkspaceListing>(`/workspace/list?path=${encodeURIComponent(path)}&root=${encodeURIComponent(root)}`),
+  workspaceFile: (path: string, root: string) =>
+    request<WorkspaceFile>(`/workspace/file?path=${encodeURIComponent(path)}&root=${encodeURIComponent(root)}`),
+
   setWorkspace: (id: string, workspace: string) =>
     request<{ session: SessionMeta }>(`/sessions/${id}`, { method: "PATCH", body: JSON.stringify({ workspace }) }),
   setSessionModel: (id: string, providerId: string, modelId: string) =>

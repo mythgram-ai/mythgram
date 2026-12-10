@@ -1,9 +1,11 @@
 export interface GlobalWsEvent {
-  type: "sessions" | "session_status" | "title" | "session_created" | "session_deleted";
+  type: "sessions" | "session_status" | "title" | "session_created" | "session_deleted" | "assets";
   sessionId?: string;
   status?: string;
   title?: string;
   sessions?: unknown[];
+  asset?: "artifacts" | "slides" | "designs";
+  id?: string;
 }
 
 /** Global stream for sidebar status/title updates, reconnecting with exponential backoff. */

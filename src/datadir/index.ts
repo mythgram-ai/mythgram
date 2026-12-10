@@ -18,12 +18,28 @@ export const datadir = {
   logs: join(DATA_DIR, "logs"),
   skills: join(DATA_DIR, "skills"),
   skillsFile: join(DATA_DIR, "skills", "skills.json"),
+  artifacts: join(DATA_DIR, "artifacts"),
+  artifactsFile: join(DATA_DIR, "artifacts", "artifacts.json"),
+  slides: join(DATA_DIR, "slides"),
+  slidesFile: join(DATA_DIR, "slides", "slides.json"),
+  designs: join(DATA_DIR, "designs"),
+  designsFile: join(DATA_DIR, "designs", "designs.json"),
   databaseFile: join(DATA_DIR, "db", "mythgram.sqlite"),
   defaultWorkspace: ROOT,
 };
 
 export function ensureDatadir(): void {
-  for (const dir of [DATA_DIR, datadir.db, datadir.uploads, datadir.cache, datadir.logs, datadir.skills]) {
+  for (const dir of [
+    DATA_DIR,
+    datadir.db,
+    datadir.uploads,
+    datadir.cache,
+    datadir.logs,
+    datadir.skills,
+    datadir.artifacts,
+    datadir.slides,
+    datadir.designs,
+  ]) {
     mkdirSync(dir, { recursive: true });
   }
 }

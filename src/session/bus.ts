@@ -15,11 +15,13 @@ export interface SessionSummary {
 }
 
 export interface GlobalEvent {
-  type: "sessions" | "session_status" | "title" | "session_created" | "session_deleted";
+  type: "sessions" | "session_status" | "title" | "session_created" | "session_deleted" | "assets";
   sessionId?: string;
   status?: string;
   title?: string;
   sessions?: SessionSummary[];
+  asset?: "artifacts" | "slides" | "designs";
+  id?: string;
 }
 
 /** Process-wide bus feeding the global WebSocket so the sidebar stays live. */

@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import type { SessionSummary, SettingsResponse } from "../lib/types.ts";
 import { api } from "../lib/api.ts";
 import { ChatMenu } from "./ChatMenu.tsx";
-import { Archive, Ellipsis, House, MessageSquare, PanelLeft, Pin, Plus, Settings, Sparkles, X } from "lucide-react";
+import { Archive, Boxes, Ellipsis, House, MessageSquare, Palette, PanelLeft, Pin, Plus, Presentation, Settings, Sparkles, X } from "lucide-react";
 import { Logo } from "./Logo.tsx";
 
 interface Props {
@@ -155,6 +155,24 @@ export function Sidebar({ sessions, settings, open, onOpenChange, onNewChat, onO
     navigate("/skills");
   };
 
+  const openArtifacts = () => {
+    setOpen(false);
+    setChatMenu(null);
+    navigate("/artifacts");
+  };
+
+  const openSlides = () => {
+    setOpen(false);
+    setChatMenu(null);
+    navigate("/slides");
+  };
+
+  const openDesigns = () => {
+    setOpen(false);
+    setChatMenu(null);
+    navigate("/designs");
+  };
+
   const renderSession = (session: SessionSummary) => {
     const isPinned = pinnedIds.includes(session.id);
     return (
@@ -233,6 +251,30 @@ export function Sidebar({ sessions, settings, open, onOpenChange, onNewChat, onO
         >
           <Sparkles size={19} />
         </button>
+        <button
+          className={`rail-btn${location.pathname === "/artifacts" ? " active" : ""}`}
+          data-label="Artifacts"
+          aria-label="Artifacts"
+          onClick={openArtifacts}
+        >
+          <Boxes size={19} />
+        </button>
+        <button
+          className={`rail-btn${location.pathname === "/slides" ? " active" : ""}`}
+          data-label="Slides"
+          aria-label="Slides"
+          onClick={openSlides}
+        >
+          <Presentation size={19} />
+        </button>
+        <button
+          className={`rail-btn${location.pathname === "/designs" ? " active" : ""}`}
+          data-label="Design"
+          aria-label="Design"
+          onClick={openDesigns}
+        >
+          <Palette size={19} />
+        </button>
 
         <div className="rail-spacer" />
 
@@ -277,6 +319,15 @@ export function Sidebar({ sessions, settings, open, onOpenChange, onNewChat, onO
 
         <button className={`sidebar-action${location.pathname === "/skills" ? " active" : ""}`} onClick={openSkills}>
           <Sparkles size={19} /> Skills
+        </button>
+        <button className={`sidebar-action${location.pathname === "/artifacts" ? " active" : ""}`} onClick={openArtifacts}>
+          <Boxes size={19} /> Artifacts
+        </button>
+        <button className={`sidebar-action${location.pathname === "/slides" ? " active" : ""}`} onClick={openSlides}>
+          <Presentation size={19} /> Slides
+        </button>
+        <button className={`sidebar-action${location.pathname === "/designs" ? " active" : ""}`} onClick={openDesigns}>
+          <Palette size={19} /> Design
         </button>
 
         <div className="sidebar-section">

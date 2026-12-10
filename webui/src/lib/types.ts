@@ -205,3 +205,106 @@ export interface SkillsImportResult {
   errors: string[];
   skills: Skill[];
 }
+
+export const ARTIFACT_TYPES = [
+  "markdown",
+  "code_file",
+  "text",
+  "html",
+  "csv",
+  "json",
+  "docs",
+  "design",
+  "slides",
+] as const;
+
+export type ArtifactType = (typeof ARTIFACT_TYPES)[number];
+
+export interface Artifact {
+  id: string;
+  title: string;
+  description: string;
+  type: ArtifactType;
+  file: string;
+  filename: string;
+  size: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ArtifactsResponse {
+  artifacts: Artifact[];
+  artifactsDir: string;
+  artifactsFile: string;
+  count: number;
+}
+
+export interface Slide {
+  id: string;
+  number: number;
+  title: string;
+  file: string;
+  filename: string;
+  size: number;
+  createdAt: number;
+}
+
+export interface SlideProject {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: number;
+  updatedAt: number;
+  slides: Slide[];
+}
+
+export interface SlidesResponse {
+  projects: SlideProject[];
+  slidesDir: string;
+  slidesFile: string;
+  count: number;
+}
+
+export interface Design {
+  id: string;
+  name: string;
+  description: string;
+  file: string;
+  filename: string;
+  size: number;
+  sourcePath: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface DesignsResponse {
+  designs: Design[];
+  designsDir: string;
+  designsFile: string;
+  count: number;
+}
+
+export interface WorkspaceEntry {
+  name: string;
+  path: string;
+  type: "file" | "directory";
+  size: number;
+}
+
+export interface WorkspaceListing {
+  path: string;
+  root: string;
+  parent: string | null;
+  entries: WorkspaceEntry[];
+}
+
+export interface WorkspaceFile {
+  path: string;
+  name: string;
+  binary: boolean;
+  size: number;
+  truncated?: boolean;
+  content: string;
+}
+
+export type SlideDownloadFormat = "png" | "jpg" | "pptx";

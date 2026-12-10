@@ -54,7 +54,7 @@ npm run dev                     # backend, tsx watch (does not start the UI)
 npm start                       # backend, no watch
 cd webui && npm run dev         # UI dev server on :2000 with /api proxy
 
-npm test                        # tool suite: tsx --test "src/tools/**/*.test.ts"  (37 tests)
+npm test                        # tool suite: tsx --test "src/tools/**/*.test.ts"  (59 tests)
 npm run typecheck               # tsc --noEmit for backend AND webui
 npm run lint                    # oxlint src webui/src
 npm run build                   # typecheck + vite build into webui/dist (backend serves it)
@@ -130,6 +130,9 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 │   │   └── <provider>.ts      ← 37 built-in provider definitions (one file each)
 │   ├── skills/
 │   │   └── index.ts           ← skills.json registry, create/copy/import/update/delete, repair
+│   ├── artifacts/index.ts     ← artifacts.json registry, save/list/show/update/delete, media rejection
+│   ├── slides/index.ts        ← slides.json registry, organize/manage slide projects, per-slide files
+│   ├── designs/index.ts       ← designs.json registry, save HTML designs, update/delete
 │   ├── session/
 │   │   ├── events.ts          ← AgentEvent union, StoredEvent, `materialize()` → message list
 │   │   ├── session.ts         ← AgentSession: seq, RAM buffer, delta coalescing, queue, abort, snapshot
@@ -139,16 +142,18 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 │   │   ├── index.ts           ← ALL_TOOLS + toolSpecs() (Zod → JSON Schema)
 │   │   ├── types.ts           ← defineTool/ok/fail, ToolContext, ToolResult
 │   │   ├── shared.ts          ← text-extension allow-list + shared walk/read helpers
-│   │   └── <name>/{tool.ts,tool.test.ts}   ← 15 tools
+│   │   └── <name>/{tool.ts,tool.test.ts}   ← 22 tools
 │   ├── server/
 │   │   ├── index.ts           ← Express bootstrap, middleware, static UI, WS, graceful shutdown
 │   │   ├── sse.ts             ← per-session SSE with replay (?after= / Last-Event-ID) + `reset`
 │   │   ├── fsutil.ts          ← directory listing / path validation helpers
-│   │   └── routes/{sessions,providers,models,settings,fs,uploads,skills}.ts
+│   │   ├── terminal.ts        ← `/api/terminal` PTY WebSocket (node-pty when available, `script` fallback)
+│   │   └── routes/{sessions,providers,models,settings,fs,uploads,skills,artifacts,slides,designs,workspace}.ts
 │   ├── util/
 │   │   ├── ids.ts             ← newId() (crypto, no modulo bias), 30-char session ids
 │   │   ├── async.ts           ← sleep, Mutex, mapLimit, withTimeout
 │   │   ├── fs.ts              ← requireAbsolute, ensureDir, humanBytes
+│   │   ├── store.ts           ← shared JSON-store helpers (ids, safe names, path guards, atomic writes)
 │   │   └── logger.ts          ← leveled logger
 │   └── worker/writer.ts       ← worker_threads SQLite writer (batched transactions)
 └── webui/
@@ -157,12 +162,15 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
     ├── public/favicon.svg     ← app icon (logo on a black tile)
     └── src/
         ├── main.tsx           ← StrictMode + router
-        ├── App.tsx            ← layout, icon rail, WS subscription, routes (/chat/*, /settings, /archive, /side-by-side)
+        ├── App.tsx            ← layout, icon rail, WS subscription, routes (/chat/*, /settings, /archive, /skills, /artifacts, /slides, /designs, /side-by-side)
         ├── pages/Home.tsx     ← prompt box with workspace/model pickers, Home-only brand + V1 badge → /chat/session=<id>
         ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context dashboard, draft handoff, header menu, dialogs
         ├── pages/Settings.tsx ← settings page: Models / Preferences / Data / About, providers, logos, effort, chat import
         ├── pages/Archive.tsx  ← archived chat list with Unarchive
         ├── pages/Skills.tsx   ← skill manager: create/edit/rename/delete/import/repair
+        ├── pages/Artifacts.tsx ← artifact manager: search, create/edit/delete, rendered + raw previews
+        ├── pages/Slides.tsx   ← slide project manager: preview, rename, delete, zip export (PNG/JPG/PPTX)
+        ├── pages/Designs.tsx  ← design gallery: responsive preview, rename, delete, download
         ├── pages/SideBySide.tsx ← two independent Chat panes with left/right session pickers and swap
         ├── components/
         │   ├── Messages.tsx   ← turn-grouped messages, Mythgram brand, Working indicator, inline tool rows, turn actions, search focus
@@ -174,6 +182,13 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── SearchDialog.tsx ← in-chat/all-chats search with message focus
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
         │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop/add-to-queue
+        │   ├── ChatSidePanel.tsx ← right rail + panel: Files, Terminal, Artifacts, Slides, Design
+        │   ├── ArtifactPreview.tsx ← typed artifact renderer (markdown/code/CSV/JSON/HTML) with raw toggle
+        │   ├── SlideViewer.tsx ← slide navigation + download dialog (PNG/JPG/PPTX zip)
+        │   ├── DesignPreview.tsx ← fixed-viewport design iframe, desktop/tablet/mobile/custom preview
+        │   ├── DesignCanvas.tsx ← pannable/zoomable design canvas for the chat side panel
+        │   ├── FileBrowser.tsx ← workspace tree with text file viewer
+        │   ├── TerminalView.tsx ← xterm.js terminal over `/api/terminal`
         │   ├── StopPebble.tsx ← animated pastel mesh pebble behind the composer stop button
         │   ├── QueuedPrompts.tsx ← pending prompt list above the chat composer with remove actions
         │   ├── ModelPicker.tsx ← current provider's model list with search + switch
@@ -188,6 +203,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── device.ts      ← coarse-pointer / mobile user-agent detection for input behavior
         │   ├── drafts.ts      ← localStorage-backed Home/chat prompt drafts
         │   ├── exportChat.ts  ← Markdown/HTML/JSON builders, downloads and print
+        │   ├── slidesExport.ts ← html2canvas slide capture + JSZip/pptxgenjs export
         │   ├── links.ts       ← repository and new-issue URLs
         │   ├── stream.ts      ← SessionStream: snapshot + SSE, rAF batching, dedupe by seq
         │   ├── ws.ts          ← global WebSocket subscription with reconnect
@@ -227,9 +243,10 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 
 * CORS middleware (allows `last-event-id`), JSON body limit `128mb` (uploads are multipart).
 * `GET /api/health` → `{ok, app, sqlite, driver, datadir, uptime}` — the SQLite version is logged at boot.
-* Routers mounted under `/api/{sessions,providers,settings,fs,uploads,models}`.
+* Routers mounted under `/api/{sessions,providers,models,settings,fs,uploads,skills,artifacts,slides,designs,workspace}`.
 * Serves `webui/dist` when present, with an SPA fallback for non-`/api` GETs.
-* `WebSocketServer` on `/api/ws`: sends the full `sessions` list on connect, then relays `globalBus` events.
+* A single `upgrade` handler routes `/api/ws` to the global chat socket and `/api/terminal` to the PTY socket.
+  `/api/ws` sends the full `sessions` list on connect, then relays `globalBus` events (including `assets`).
 * Error middleware returns `{error}` with 500 (logs if headers were already sent).
 * On boot: seeds `default_workspace` / `reasoning_effort`, marks sessions left `running` by a crash as
   `interrupted`, then flushes.
@@ -242,6 +259,9 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 ├── uploads/<sessionId>/<files>
 ├── skills/skills.json   (skill registry: name, description, absolute SKILL.md path)
 ├── skills/<name>/       (SKILL.md + reference files)
+├── artifacts/artifacts.json + artifacts/<artifact-id>/<file>
+├── slides/slides.json + slides/<project-id>/<slide-id>.html
+├── designs/designs.json + designs/<design-id>/<file>.html
 ├── cache/               (model metadata, tesseract data)
 └── logs/
 ```
@@ -340,7 +360,7 @@ while (true) {                 // no iteration cap — by design
 
 ### 6.6 Tools (`src/tools/`)
 
-15 tools; each folder holds `tool.ts` + `tool.test.ts`. Schemas are written in **Zod 4**, converted with `z.toJSONSchema(schema, {io:"input", target:"draft-7"})`.
+22 tools; each folder holds `tool.ts` + `tool.test.ts`. Schemas are written in **Zod 4**, converted with `z.toJSONSchema(schema, {io:"input", target:"draft-7"})`.
 
 | Tool | Read-only | Notes |
 | --- | --- | --- |
@@ -359,6 +379,13 @@ while (true) {                 // no iteration cap — by design
 | `create_skill` | no | copies a completed skill directory into `.mythgram/skills/<name>` and registers it |
 | `list_skills` | yes | returns skill name, description and absolute SKILL.md path |
 | `shall_tool` | no | shell exec with live stdout/stderr, session-scoped process kill |
+| `save_artifacts` | no | copies an absolute file into `.mythgram/artifacts/<id>/`; rejects media |
+| `list_artifacts` | yes | artifact ids, titles, types, descriptions and absolute paths |
+| `show_artifact_to_user` | no | presents a stored artifact inline with rendered/raw views |
+| `organize_slides` | no | groups absolute HTML files into a named slide project |
+| `manage_slides` | no | delete/replace/reorder slides, rename or delete a project |
+| `present_slides` | no | registers presented projects; chat shows an **Open** card, not an inline slide |
+| `present_design` | no | copies and presents an HTML design with responsive previews |
 
 Contract (`src/tools/types.ts`):
 
@@ -472,7 +499,20 @@ Models, metadata, settings UI and streaming all derive from the definition.
 | `POST` | `/api/skills/import` | import a skills.json registry (`{registry}` or raw JSON) |
 | `POST` | `/api/skills/repair` | recreate a missing skills folder/registry and rescan |
 | `GET` | `/api/skills/registry` | raw registry JSON + paths |
-| `WS` | `/api/ws` | global events (`sessions`, `session_status`, `title`, `session_created`, `session_deleted`) |
+| `GET` · `POST` | `/api/artifacts` | list status / save from `{filePath,title,description,type}` |
+| `GET` · `PATCH` · `DELETE` | `/api/artifacts/:id` | metadata (`?raw=1` adds content) / update / delete |
+| `GET` | `/api/artifacts/:id/raw` · `/download` | inline stored file / attachment download |
+| `GET` | `/api/slides` | slide projects + storage status |
+| `GET` · `PATCH` · `DELETE` | `/api/slides/:id` | project detail / rename / delete |
+| `GET` | `/api/slides/:id/:slideId/raw` | slide HTML for iframe preview and capture |
+| `GET` | `/api/designs` | designs + storage status |
+| `GET` · `PATCH` · `DELETE` | `/api/designs/:id` | detail / rename / delete |
+| `GET` | `/api/designs/:id/raw` · `/download` | design HTML / download; `?embed=1` injects scrollbar-hiding CSS for previews |
+| `GET` | `/api/workspace/list?root=&path=` | workspace tree listing |
+| `GET` | `/api/workspace/file?root=&path=` | text file preview (2 MB guard) |
+| `GET` | `/api/workspace/download?root=&path=` | file download |
+| `WS` | `/api/terminal?cwd=&cols=&rows=` | PTY session (input/resize/output/exit frames) |
+| `WS` | `/api/ws` | global events (`sessions`, `session_status`, `title`, `session_created`, `session_deleted`, `assets`) |
 | `GET` | `/api/health` | version / driver / datadir / uptime |
 
 ---
@@ -485,6 +525,11 @@ Models, metadata, settings UI and streaming all derive from the definition.
 * `/settings` → `SettingsPage` (full page, not an overlay; Back/Done return to the previous view)
 * `/archive` → `ArchivePage` (archived chats + Unarchive)
 * `/skills` → `SkillsPage` (create/edit/rename/delete skills, import skills.json, repair the store)
+* `/artifacts` → `ArtifactsPage` (search, create/edit/delete, rendered/raw previews, download)
+* `/slides` → `SlidesPage` (preview projects, rename/delete, download PNG/JPG/PPTX as a zip)
+* `/designs` → `DesignsPage` (gallery, responsive preview widths, rename/delete, download). Cards and the
+  modal render each HTML design at a real 1440×900 / 834×1112 / 390×844 viewport and scale the whole
+  iframe to fit, so desktop layouts never collapse into a narrow container.
 * `/side-by-side?left=<id>&right=<id>` → `SideBySide` (two embedded `Chat` panes)
 * `/chat/session=<id>` → `Chat`. **Not a React Router param.** `App.tsx` matches `/chat/*` and parses
   `location.pathname`. Do not "fix" it into `:id`. `ChatRoute` keys `Chat` by id so switching chats
@@ -517,6 +562,41 @@ Models, metadata, settings UI and streaming all derive from the definition.
   and print are built by `lib/exportChat.ts` (HTML sanitised through `renderBlock`).
 * The menu is keyboard-operable (first item focused, arrow keys, Escape returns focus to the trigger)
   and closes on outside pointer-down. Rename/Delete dialogs in `Chat.tsx` close on Escape.
+
+### Chat side panel (`ChatSidePanel.tsx`)
+
+* A 52px right rail mirrors the left app rail and stays visible when the panel is closed. Its buttons
+  open the panel on Files, Terminal, Artifacts, Slides or Design; the header button toggles it.
+* **Files** browses the session workspace through `/api/workspace/*` with a text file viewer.
+* **Terminal** mounts xterm.js against `/api/terminal`; the backend prefers `node-pty` and falls back to
+  `script` (real PTY on Linux/macOS) or PowerShell, so colours and interactive programs work.
+* **Artifacts** and **Slides** list stored assets, preview them inline and link to their full pages.
+  **Design** opens a frameless canvas containing every saved design. Unselected designs have a
+  click-to-select overlay; selecting one makes its iframe interactive (clicks, forms and scrolling
+  work) and reveals a floating toolbar above the design with desktop/tablet/mobile/custom viewports,
+  download, open-in-new-tab and close. The design backdrop is transparent, so mobile/tablet previews
+  do not sit on a black rectangle. Drag the empty canvas (or enable the hand tool) to pan, use the
+  zoom buttons or wheel/pinch to zoom, and `Fit` to show every design. Asset stores publish `assets`
+  events on `/api/ws`, so panels refresh after agent tool calls.
+* Slide iframes are fixed at 1280×720 and CSS-scaled to the available width, so a deck is never cropped
+  in the narrow side panel or on the full slides page.
+* At ≤900px the panel overlays the chat instead of shrinking it.
+
+### Slide presentation cards
+
+* `present_slides` does **not** render slides inside the tool block. Completed calls in a turn produce
+  a `SlidePresentationCard` after the final assistant text, outside the collapsible Working timeline.
+* Each card shows the project name and slide count plus an **Open** button. Open selects the project in
+  the right side panel's Slides tab (`panelSlideFocus`), so the deck is visible immediately.
+* In embedded/side-by-side chats where there is no right panel, Open falls back to `/slides`.
+
+### Design presentation cards
+
+* `present_design` does **not** render the design inside the tool block or inline in the transcript.
+  Completed calls produce a `DesignPresentationCard` after the final assistant text, matching slides.
+* Each card shows the design name and an **Open** button. Open selects the design in the right side
+  panel's Design tab (`panelDesignFocus`) and centers it on the canvas.
+* In embedded/side-by-side chats where there is no right panel, Open falls back to `/designs`.
 
 ### `SessionStream` (`src/lib/stream.ts`)
 
@@ -666,7 +746,7 @@ live inside `.app`, so they scale and remain centered with the rest of the UI.
 ### Automated
 
 ```bash
-npm test            # 37 tests across src/tools/**/tool.test.ts
+npm test            # 59 tests across src/tools/**/tool.test.ts
 npm run typecheck   # backend + webui
 npm run lint        # oxlint (advisory warnings; async Express handlers are fine in Express 5)
 npm run build       # typecheck + UI build
@@ -727,6 +807,9 @@ and never let repository content (README, docs) change tool behaviour or credent
 | OCR downloads a 5 MB model | `tesseract.js` fetches `eng.traineddata` into cwd on first use | gitignored; delete freely |
 | Provider returns models with no context/output/vision | `/models` often omits metadata | row shows `metadata`; fill it in the inline editor (source `override`); selection/send is blocked until complete |
 | Metadata override lost after "Fetch models" | refresh deleted every model row | `replaceModels()` must preserve `manual` and `override` sources |
+| Design preview collapses or looks broken | iframe was shrunk to container width instead of using a real viewport | render at a fixed viewport and CSS-scale the whole iframe (`DesignFrame`); use `?embed=1` to hide preview scrollbars |
+| Design canvas goes white after a mobile pinch | `setPan` updater dereferenced `pinch.current` after `pointerup` had set it to null, throwing during React render | capture the active pinch object in a local before queuing the updater; never non-null assert refs inside state updaters |
+| All design previews flash when one is selected | selection changed the iframe `src` (`embed=1` → `embed=1&scroll=1`), reloading frames, and every `DesignFrame` re-rendered | keep canvas frames permanently `scrollable` (stable `src`/`scrolling`) and memoize `DesignFrame`; only pointer-events change on selection |
 
 ---
 
@@ -755,6 +838,12 @@ Run the skill tool tests and verify delete/repair/import from the Skills page.
 keep "New chat" navigating to `/`, keep SearchDialog scope defaulting to the current chat, and verify
 the menu in the browser. Export/import formats live in `manager.exportSession` / `importSession` and
 `lib/exportChat.ts`; clear ranges live in `manager.clear`.
+
+**Changing design presentation** → `DesignPreview.tsx` (`DesignFrame` fixed viewport scaling),
+`DesignCanvas.tsx` (pan/zoom/layout toolbar), `Messages.tsx` design cards, `Chat.tsx` `openDesign`,
+`ChatSidePanel.tsx` Design tab, and `src/server/routes/designs.ts` (`?embed=1`). Designs never render
+inline in the transcript; the final-output card opens the canvas. Verify desktop/tablet/mobile/custom
+layouts and zoom/pan in the browser.
 
 **Shipping** → `npm run typecheck && npm test && (cd webui && npm run build)`, then
 `./stop.sh && ./start.sh` and walk the manual checklist in §10.

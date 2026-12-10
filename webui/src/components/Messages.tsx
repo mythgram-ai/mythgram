@@ -11,11 +11,13 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { getClassWithColor } from "file-icons-js";
-import type { MessageView, ToolCallView } from "../lib/types.ts";
+import type { Design, MessageView, SlideProject, ToolCallView } from "../lib/types.ts";
+import { api } from "../lib/api.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { Markdown } from "./Markdown.tsx";
 import {
   Bandage,
+  Boxes,
   Braces,
   Brain,
   Check,
@@ -34,6 +36,8 @@ import {
   Image,
   List,
   Orbit,
+  Palette,
+  Presentation,
   QrCode,
   RotateCw,
   ScanText,
@@ -44,6 +48,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { Logo } from "./Logo.tsx";
+import { ArtifactPreview } from "./ArtifactPreview.tsx";
 
 function prettyArgs(args: string): string {
   try {
@@ -137,6 +142,17 @@ function ToolGlyph({ name, size = 16 }: { name: string; size?: number }) {
       return <Braces size={size} />;
     case "apply_patch":
       return <Bandage size={size} />;
+    case "save_artifacts":
+      return <FilePlus size={size} />;
+    case "list_artifacts":
+    case "show_artifact_to_user":
+      return <Boxes size={size} />;
+    case "organize_slides":
+    case "manage_slides":
+    case "present_slides":
+      return <Presentation size={size} />;
+    case "present_design":
+      return <Palette size={size} />;
     default:
       return <Wrench size={size} />;
   }
@@ -247,6 +263,18 @@ function toolPresentation(call: ToolCallView): { target: ReactNode; metric: Reac
       const pattern = stringArg(args, "pattern");
       return { target: pattern ? <ValueTarget value={pattern} mono /> : null, metric: null };
     }
+    case "save_artifacts": {
+      const title = stringArg(args, "title");
+      return { target: title ? <ValueTarget value={title} /> : null, metric: null };
+    }
+    case "show_artifact_to_user": {
+      const id = stringArg(args, "artifact_id");
+      return { target: id ? <ValueTarget value={id} mono max={24} /> : null, metric: null };
+    }
+    case "present_design": {
+      const file = stringArg(args, "html_file_path");
+      return { target: file ? <FileTarget name={basenameLike(file)} /> : null, metric: null };
+    }
     default:
       return { target: null, metric: null };
   }
@@ -301,9 +329,147 @@ const ToolCall = memo(function ToolCall({ call }: { call: ToolCallView }) {
   );
 });
 
+/** Rich preview for tools that present artifacts, slides or designs. */
+const ToolResultPreview = memo(function ToolResultPreview({ call }: { call: ToolCallView }) {
+  if (call.status === "running") return null;
+  const args = parseToolArgs(call.args);
+
+  if (call.name === "show_artifact_to_user" || call.name === "save_artifacts") {
+    const id = stringArg(args, "artifact_id") || /artifact_id=([a-z0-9]+)/.exec(call.output ?? "")?.[1] || "";
+    return id ? <div className="tool-present"><ArtifactPreview artifactId={id} compact /></div> : null;
+  }
+
+  return null;
+});
+
+const ToolBlock = memo(function ToolBlock({ call }: { call: ToolCallView }) {
+  return (
+    <>
+      <ToolCall call={call} />
+      <ToolResultPreview call={call} />
+    </>
+  );
+});
+
+const SlidePresentationCard = memo(function SlidePresentationCard({
+  projectId,
+  onOpen,
+}: {
+  projectId: string;
+  onOpen: (projectId: string) => void;
+}) {
+  const [project, setProject] = useState<SlideProject | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .slideProject(projectId)
+      .then((res) => !cancelled && setProject(res.project))
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
+  if (failed) return null;
+
+  return (
+    <div className="slide-card">
+      <span className="slide-card-icon" aria-hidden="true">
+        <Presentation size={18} />
+      </span>
+      <span className="slide-card-copy">
+        <span className="slide-card-title">{project?.name ?? "Slide deck"}</span>
+        <span className="slide-card-meta">
+          {project
+            ? `${project.slides.length} slide${project.slides.length === 1 ? "" : "s"} · open in the side panel`
+            : "Preparing slides…"}
+        </span>
+      </span>
+      <button type="button" className="slide-card-open" onClick={() => onOpen(projectId)}>
+        Open <ChevronRight size={14} />
+      </button>
+    </div>
+  );
+});
+
+function SlideCards({
+  projectIds,
+  onOpen,
+}: {
+  projectIds: string[];
+  onOpen: (projectId: string) => void;
+}) {
+  if (!projectIds.length) return null;
+  return (
+    <div className="slide-cards" aria-label="Presented slides">
+      {projectIds.map((projectId) => (
+        <SlidePresentationCard key={projectId} projectId={projectId} onOpen={onOpen} />
+      ))}
+    </div>
+  );
+}
+
+const DesignPresentationCard = memo(function DesignPresentationCard({
+  designId,
+  onOpen,
+}: {
+  designId: string;
+  onOpen: (designId: string) => void;
+}) {
+  const [design, setDesign] = useState<Design | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .design(designId)
+      .then((res) => !cancelled && setDesign(res.design))
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [designId]);
+
+  if (failed) return null;
+
+  return (
+    <div className="slide-card">
+      <span className="slide-card-icon" aria-hidden="true">
+        <Palette size={18} />
+      </span>
+      <span className="slide-card-copy">
+        <span className="slide-card-title">{design?.name ?? "Design"}</span>
+        <span className="slide-card-meta">
+          {design ? "HTML design · open in the side panel" : "Preparing design…"}
+        </span>
+      </span>
+      <button type="button" className="slide-card-open" onClick={() => onOpen(designId)}>
+        Open <ChevronRight size={14} />
+      </button>
+    </div>
+  );
+});
+
+function DesignCards({
+  designIds,
+  onOpen,
+}: {
+  designIds: string[];
+  onOpen: (designId: string) => void;
+}) {
+  if (!designIds.length) return null;
+  return (
+    <div className="slide-cards" aria-label="Presented designs">
+      {designIds.map((designId) => (
+        <DesignPresentationCard key={designId} designId={designId} onOpen={onOpen} />
+      ))}
+    </div>
+  );
+}
 
 const PROMPT_PREVIEW_HEIGHT = 200;
-
 const UserMessage = memo(function UserMessage({ message }: { message: MessageView }) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -596,7 +762,7 @@ const Timeline = memo(function Timeline({ blocks, active }: { blocks: TimelineBl
     const block = blocks[0];
     return (
       <div className="timeline-single" data-message-id={block.message.id}>
-        {block.kind === "thought" ? <Thought message={block.message} /> : <ToolCall call={block.call} />}
+        {block.kind === "thought" ? <Thought message={block.message} /> : <ToolBlock call={block.call} />}
       </div>
     );
   }
@@ -624,7 +790,7 @@ const Timeline = memo(function Timeline({ blocks, active }: { blocks: TimelineBl
           <div className="timeline-content">
             {blocks.map((block) => (
               <div className="timeline-block" key={block.key} data-message-id={block.message.id}>
-                {block.kind === "thought" ? <Thought message={block.message} /> : <ToolCall call={block.call} />}
+                {block.kind === "thought" ? <Thought message={block.message} /> : <ToolBlock call={block.call} />}
               </div>
             ))}
           </div>
@@ -960,6 +1126,43 @@ interface TurnItem {
   message?: MessageView;
 }
 
+/** Project IDs from completed present_slides calls in this turn, deduped in presentation order. */
+function presentedProjectIds(messages: MessageView[]): string[] {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    for (const call of message.toolCalls ?? []) {
+      if (call.name !== "present_slides" || call.status !== "done") continue;
+      const args = parseToolArgs(call.args);
+      const values = args.project_ids;
+      if (Array.isArray(values)) {
+        for (const value of values) {
+          if (typeof value === "string" && value.trim()) ids.add(value.trim());
+        }
+      }
+      const output = /project_ids=([a-z0-9,]+)/.exec(call.output ?? "")?.[1];
+      if (output) {
+        for (const id of output.split(",")) {
+          if (id) ids.add(id);
+        }
+      }
+    }
+  }
+  return [...ids];
+}
+
+/** Design IDs from completed present_design calls in this turn, deduped in presentation order. */
+function presentedDesignIds(messages: MessageView[]): string[] {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    for (const call of message.toolCalls ?? []) {
+      if (call.name !== "present_design" || call.status !== "done") continue;
+      const output = /design_id=([a-z0-9]+)/.exec(call.output ?? "")?.[1];
+      if (output) ids.add(output);
+    }
+  }
+  return [...ids];
+}
+
 /** Split a turn into text answers and the runs of reasoning/tool blocks that precede each one. */
 function buildTurnItems(messages: MessageView[]): TurnItem[] {
   const items: TurnItem[] = [];
@@ -990,6 +1193,8 @@ function AssistantTurn({
   streamingId,
   canRetry,
   onRetry,
+  onOpenSlides,
+  onOpenDesigns,
 }: {
   messages: MessageView[];
   user?: MessageView;
@@ -997,6 +1202,8 @@ function AssistantTurn({
   streamingId: string | null;
   canRetry?: boolean;
   onRetry?: () => void;
+  onOpenSlides: (projectId: string) => void;
+  onOpenDesigns: (designId: string) => void;
 }) {
   const [metaOpen, setMetaOpen] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
@@ -1019,6 +1226,8 @@ function AssistantTurn({
     .join("\n\n")
     .trim();
   const items = buildTurnItems(visible);
+  const slideProjects = presentedProjectIds(visible);
+  const designIds = presentedDesignIds(visible);
   const lastItem = items[items.length - 1];
   const activeGroup = active && lastItem?.blocks ? lastItem.key : null;
 
@@ -1084,6 +1293,9 @@ function AssistantTurn({
         </div>
       )}
 
+      <SlideCards projectIds={slideProjects} onOpen={onOpenSlides} />
+      <DesignCards designIds={designIds} onOpen={onOpenDesigns} />
+
       {active && <Working />}
       {stopped && <div className="assistant-note">Stopped</div>}
       {!active && visible.length > 0 && (
@@ -1116,9 +1328,11 @@ interface ListProps {
   loading: boolean;
   focusMessageId?: string | null;
   onRetry?: () => void;
+  onOpenSlides: (projectId: string) => void;
+  onOpenDesigns: (designId: string) => void;
 }
 
-export function MessageList({ messages, streamingId, busy, loading, focusMessageId, onRetry }: ListProps) {
+export function MessageList({ messages, streamingId, busy, loading, focusMessageId, onRetry, onOpenSlides, onOpenDesigns }: ListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const lastFocus = useRef<string | null>(null);
@@ -1221,12 +1435,14 @@ export function MessageList({ messages, streamingId, busy, loading, focusMessage
                     streamingId={streamingId}
                     canRetry={Boolean(turn.user) && isLast && !busy}
                     onRetry={onRetry}
+                    onOpenSlides={onOpenSlides}
+                    onOpenDesigns={onOpenDesigns}
                   />
                 )}
               </div>
             );
           })}
-          {busy && turns.length === 0 && <AssistantTurn messages={[]} active streamingId={null} />}
+          {busy && turns.length === 0 && <AssistantTurn messages={[]} active streamingId={null} onOpenSlides={onOpenSlides} onOpenDesigns={onOpenDesigns} />}
           {messages.length === 0 && !busy && (
             <div className="empty" style={{ textAlign: "center", paddingTop: 60 }}>
               Send a message to start.

@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Maximize2 } from "lucide-react";
+import { Maximize2, PanelRight } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { SessionStream } from "../lib/stream.ts";
 import { chatDraftKey, clearDraft, usePersistentDraft } from "../lib/drafts.ts";
@@ -17,6 +17,7 @@ import { MessageList } from "../components/Messages.tsx";
 import { PromptBox } from "../components/PromptBox.tsx";
 import { QueuedPrompts } from "../components/QueuedPrompts.tsx";
 import { SearchDialog } from "../components/SearchDialog.tsx";
+import { ChatSidePanel, type PanelTab } from "../components/ChatSidePanel.tsx";
 
 interface Props {
   id: string;
@@ -41,6 +42,10 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
   const [clearOpen, setClearOpen] = useState(false);
   const [clearBusy, setClearBusy] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<PanelTab>("files");
+  const [panelSlideFocus, setPanelSlideFocus] = useState<{ id: string; nonce: number } | null>(null);
+  const [panelDesignFocus, setPanelDesignFocus] = useState<{ id: string; nonce: number } | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -141,6 +146,26 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
     } catch (err) {
       setError((err as Error).message);
     }
+  };
+
+  const openSlides = (projectId: string) => {
+    if (embedded) {
+      navigate("/slides");
+      return;
+    }
+    setPanelSlideFocus((previous) => ({ id: projectId, nonce: (previous?.nonce ?? 0) + 1 }));
+    setPanelTab("slides");
+    setPanelOpen(true);
+  };
+
+  const openDesign = (designId: string) => {
+    if (embedded) {
+      navigate("/designs");
+      return;
+    }
+    setPanelDesignFocus((previous) => ({ id: designId, nonce: (previous?.nonce ?? 0) + 1 }));
+    setPanelTab("design");
+    setPanelOpen(true);
   };
 
   const changeWorkspace = async (path: string) => {
@@ -299,12 +324,25 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
   // ---- render ---------------------------------------------------------
   return (
     <div className="main">
-      <div className={`topbar${embedded ? " embedded" : ""}`}>
+      <div className="chat-shell">
+        <div className="chat-column">
+          <div className={`topbar${embedded ? " embedded" : ""}`}>
         <div className="topbar-title" title={title}>
           {title || "New chat"}
         </div>
         <span className={`dot ${stream?.status ?? "idle"}`} />
         <div className="topbar-spacer" />
+        {!embedded && (
+          <button
+            className={`icon-btn${panelOpen ? " active" : ""}`}
+            onClick={() => setPanelOpen((value) => !value)}
+            title={panelOpen ? "Hide side panel" : "Show side panel"}
+            aria-label="Toggle side panel"
+            aria-expanded={panelOpen}
+          >
+            <PanelRight size={16} />
+          </button>
+        )}
         {embedded ? (
           <button
             className="icon-btn"
@@ -366,6 +404,8 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
         loading={stream?.loading ?? true}
         focusMessageId={focusMessageId}
         onRetry={() => void retry()}
+        onOpenSlides={openSlides}
+        onOpenDesigns={openDesign}
       />
 
       {stream?.error && <div className="error-box" style={{ margin: "0 24px 12px" }}>{stream.error}</div>}
@@ -395,6 +435,22 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
           />
           {error && <div className="hint" style={{ paddingTop: 6 }}>{error}</div>}
         </div>
+      </div>
+        </div>
+        {!embedded && (
+          <ChatSidePanel
+            open={panelOpen}
+            tab={panelTab}
+            onTab={(next) => {
+              setPanelTab(next);
+              setPanelOpen(true);
+            }}
+            onToggle={() => setPanelOpen((value) => !value)}
+            workspace={stream?.workspace ?? settings?.settings.default_workspace ?? ""}
+            slideFocus={panelSlideFocus}
+            designFocus={panelDesignFocus}
+          />
+        )}
       </div>
 
       {!embedded && detailsOpen && stream && (
