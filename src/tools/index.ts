@@ -13,8 +13,8 @@ import { applyPatch } from "./apply_patch/tool.ts";
 import { readImage } from "./read_image/tool.ts";
 import { scanQrCode } from "./scan_qr_code/tool.ts";
 import { fetchTextFromImage } from "./fetch_text_from_image/tool.ts";
-import { archiveFiles } from "./archive_files/tool.ts";
-import { extractArchive } from "./extract_archive/tool.ts";
+import { createSkillTool } from "./create_skill/tool.ts";
+import { listSkillsTool } from "./list_skills/tool.ts";
 import { shallTool } from "./shall_tool/tool.ts";
 
 export const ALL_TOOLS: ToolDef[] = [
@@ -30,8 +30,8 @@ export const ALL_TOOLS: ToolDef[] = [
   readImage,
   scanQrCode,
   fetchTextFromImage,
-  archiveFiles,
-  extractArchive,
+  createSkillTool,
+  listSkillsTool,
   shallTool,
 ] as ToolDef[];
 

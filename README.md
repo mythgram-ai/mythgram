@@ -2,7 +2,7 @@
 
 An autonomous, general-purpose AI agent that runs on your own computer. Mythgram writes files, reads
 files, edits code, greps trees, applies patches, runs shell commands, reads images, scans QR codes,
-extracts text from images and unpacks archives — through **native model tool calling**, with a
+extracts text from images — through **native model tool calling**, with a
 real-time streaming web UI that survives browser refreshes.
 
 It is not a chatbot wrapper: sessions are background tasks owned by the backend, they keep running
@@ -15,6 +15,8 @@ when the tab closes, and the UI attaches to a live event stream with gap-free re
 - **Native tool calling only.** All 15 tools are declared as real function definitions (`tools: [...]`)
   and executed from the model's `tool_calls`. No XML/Markdown/JSON-in-text protocol, ever.
 - **Zod schemas** for every tool, converted to JSON Schema function definitions at request time.
+- **Skills.** Save reusable procedures under `.mythgram/skills`, manage them from the Skills page, and let the
+  agent discover them with `list_skills` and read each `SKILL.md`.
 - **OpenAI-compatible providers.** 37 built-in providers, custom providers, and local Ollama /
   LM Studio. Models are discovered from `/v1/models` and cached with context window, pricing and
   vision metadata; anything missing can be entered manually (`128k`, `1m`, `200000`).
@@ -122,6 +124,7 @@ src/
   providers/         one file per built-in provider + registry, service, streaming client, metadata
   server/            Express app, SSE, static hosting, routes/{sessions,providers,settings,fs,uploads,models}
   session/           event log, in-process bus, session runtime, manager
+  skills/            skill store: skills.json registry, create/update/delete/import, repair
   tools/             one folder per tool: tool.ts + tool.test.ts, index.ts
   worker/            worker_threads SQLite writer
 webui/               React 19 + Vite frontend (pages/, components/, lib/)
@@ -165,6 +168,12 @@ the client re-reads the snapshot. Result: refresh → instant history → live c
 | POST | `/api/sessions/:id/abort` | abort this session only |
 | PATCH | `/api/sessions/:id` | rename / change workspace |
 | DELETE | `/api/sessions/:id` | delete session and its events |
+| GET | `/api/skills` | list skills + storage status |
+| POST | `/api/skills` | create a skill from text or an absolute source directory |
+| PATCH/DELETE | `/api/skills/:name` | edit/rename or delete a skill |
+| GET | `/api/skills/:name` | skill metadata + SKILL.md content |
+| POST | `/api/skills/import` | import a skills.json registry |
+| POST | `/api/skills/repair` | recreate missing folder/registry and rescan |
 | GET/POST | `/api/providers` | list / create providers |
 | PATCH/DELETE | `/api/providers/:id` | update key or base URL / delete |
 | GET | `/api/providers/:id/models` | cached models |
@@ -198,8 +207,8 @@ All tools require absolute paths and run locally on your machine.
 | `read_image` | Load an image for the model (vision) |
 | `scan_qr_code` | Decode QR codes from an image |
 | `fetch_text_from_image` | OCR an image with `tesseract.js` |
-| `archive_files` | Zip/tar a set of paths |
-| `extract_archive` | Extract zip/tar/gz archives |
+| `create_skill` | Save a completed skill directory into `.mythgram/skills` and register it |
+| `list_skills` | List saved skills with descriptions and absolute SKILL.md paths |
 | `shall_tool` | Run a shell command with live stdout/stderr streaming |
 
 Every tool has a test file that exercises the real filesystem — no mocks:
@@ -207,6 +216,22 @@ Every tool has a test file that exercises the real filesystem — no mocks:
 ```bash
 npm test        # node:test via tsx
 ```
+
+---
+
+## Skills
+
+Skills are reusable procedures stored under `.mythgram/skills/<name>/`. Each skill has a `SKILL.md`
+plus any reference files it needs. The name and description live only in the registry at
+`.mythgram/skills/skills.json`; they are not injected into `SKILL.md`. The registry records each skill's
+name, description and absolute `SKILL.md` path.
+
+- Open **Skills** in the sidebar to create, edit, rename, delete, import or repair skills.
+- Import an existing `skills.json` file (or paste its JSON) to bring skills in from another machine.
+- If the folder or registry is deleted, Mythgram recreates it automatically; **Repair / rescan** also
+  reconciles manually added skill folders with the registry.
+- The agent discovers skills with `list_skills`, reads the returned `SKILL.md` with `file_read`, and saves
+  new reusable skills with `create_skill`.
 
 ---
 
@@ -218,6 +243,8 @@ Created automatically next to where you launch the app:
 .mythgram/
   db/mythgram.sqlite      sessions, events, providers, models, settings (WAL)
   uploads/<session>/      files and folders attached in the UI
+  skills/skills.json      skill registry (name, description, absolute SKILL.md path)
+  skills/<name>/          saved skill files, including SKILL.md
 ```
 
 ---

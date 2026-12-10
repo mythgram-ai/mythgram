@@ -172,3 +172,36 @@ export interface DirListing {
   root: string;
   defaultWorkspace: string;
 }
+
+export interface Skill {
+  name: string;
+  description: string;
+  /** Absolute path to the skill's SKILL.md. */
+  path: string;
+  directory: string;
+  skillFile: string;
+  external: boolean;
+}
+
+export interface SkillsResponse {
+  skills: Skill[];
+  skillsDir: string;
+  skillsFile: string;
+  count: number;
+  directoryExists: boolean;
+  registryExists: boolean;
+  registryValid: boolean;
+  repaired: boolean;
+}
+
+export interface SkillDetail {
+  skill: Skill;
+  content: string;
+}
+
+export interface SkillsImportResult {
+  imported: number;
+  skipped: number;
+  errors: string[];
+  skills: Skill[];
+}

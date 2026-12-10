@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import type { SessionSummary, SettingsResponse } from "../lib/types.ts";
 import { api } from "../lib/api.ts";
 import { ChatMenu } from "./ChatMenu.tsx";
-import { Archive, Ellipsis, House, MessageSquare, PanelLeft, Pin, Plus, Settings, X } from "lucide-react";
+import { Archive, Ellipsis, House, MessageSquare, PanelLeft, Pin, Plus, Settings, Sparkles, X } from "lucide-react";
 import { Logo } from "./Logo.tsx";
 
 interface Props {
@@ -149,6 +149,12 @@ export function Sidebar({ sessions, settings, open, onOpenChange, onNewChat, onO
     navigate("/archive");
   };
 
+  const openSkills = () => {
+    setOpen(false);
+    setChatMenu(null);
+    navigate("/skills");
+  };
+
   const renderSession = (session: SessionSummary) => {
     const isPinned = pinnedIds.includes(session.id);
     return (
@@ -219,6 +225,14 @@ export function Sidebar({ sessions, settings, open, onOpenChange, onNewChat, onO
         >
           <House size={19} />
         </button>
+        <button
+          className={`rail-btn${location.pathname === "/skills" ? " active" : ""}`}
+          data-label="Skills"
+          aria-label="Skills"
+          onClick={openSkills}
+        >
+          <Sparkles size={19} />
+        </button>
 
         <div className="rail-spacer" />
 
@@ -259,6 +273,10 @@ export function Sidebar({ sessions, settings, open, onOpenChange, onNewChat, onO
             <Plus size={16} /> New chat
           </span>
           <span className="kbd">⌘K</span>
+        </button>
+
+        <button className={`sidebar-action${location.pathname === "/skills" ? " active" : ""}`} onClick={openSkills}>
+          <Sparkles size={19} /> Skills
         </button>
 
         <div className="sidebar-section">

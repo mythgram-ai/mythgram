@@ -15,7 +15,6 @@ import type { MessageView, ToolCallView } from "../lib/types.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { Markdown } from "./Markdown.tsx";
 import {
-  Archive,
   Bandage,
   Braces,
   Brain,
@@ -35,7 +34,6 @@ import {
   Image,
   List,
   Orbit,
-  PackageOpen,
   QrCode,
   RotateCw,
   ScanText,
@@ -137,10 +135,6 @@ function ToolGlyph({ name, size = 16 }: { name: string; size?: number }) {
       return <TextSearch size={size} />;
     case "astgrep":
       return <Braces size={size} />;
-    case "archive_files":
-      return <Archive size={size} />;
-    case "extract_archive":
-      return <PackageOpen size={size} />;
     case "apply_patch":
       return <Bandage size={size} />;
     default:

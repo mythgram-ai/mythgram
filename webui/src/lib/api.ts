@@ -9,6 +9,10 @@ import type {
   SessionMeta,
   SessionSummary,
   SettingsResponse,
+  Skill,
+  SkillDetail,
+  SkillsImportResult,
+  SkillsResponse,
   Snapshot,
 } from "./types.ts";
 
@@ -53,6 +57,25 @@ export const api = {
     request<{ query: string; results: SearchResult[] }>(
       `/search?q=${encodeURIComponent(q)}${sessionId ? `&session=${encodeURIComponent(sessionId)}` : ""}`,
     ),
+
+  skills: () => request<SkillsResponse>("/skills"),
+  skill: (name: string) => request<SkillDetail>(`/skills/${encodeURIComponent(name)}`),
+  createSkill: (body: { name: string; description: string; content?: string; sourcePath?: string }) =>
+    request<{ skill: Skill; skills: Skill[] }>("/skills", { method: "POST", body: JSON.stringify(body) }),
+  updateSkill: (name: string, body: { description?: string; content?: string; newName?: string }) =>
+    request<{ skill: Skill; skills: Skill[] }>(`/skills/${encodeURIComponent(name)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  deleteSkill: (name: string) =>
+    request<{ deleted: boolean; external: boolean; skills: Skill[] }>(`/skills/${encodeURIComponent(name)}`, {
+      method: "DELETE",
+    }),
+  importSkills: (registry: unknown) =>
+    request<SkillsImportResult>("/skills/import", { method: "POST", body: JSON.stringify({ registry }) }),
+  repairSkills: () => request<SkillsResponse>("/skills/repair", { method: "POST" }),
+  skillsRegistry: () =>
+    request<{ registry: unknown; skillsDir: string; skillsFile: string; skills: Skill[] }>("/skills/registry"),
   setWorkspace: (id: string, workspace: string) =>
     request<{ session: SessionMeta }>(`/sessions/${id}`, { method: "PATCH", body: JSON.stringify({ workspace }) }),
   setSessionModel: (id: string, providerId: string, modelId: string) =>

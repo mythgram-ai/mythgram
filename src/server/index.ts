@@ -15,6 +15,8 @@ import { fsRouter } from "./routes/fs.ts";
 import { uploadsRouter } from "./routes/uploads.ts";
 import { modelsRouter } from "./routes/models.ts";
 import { searchRouter } from "./routes/search.ts";
+import { skillsRouter } from "./routes/skills.ts";
+import { ensureSkillsStore } from "../skills/index.ts";
 import { createLogger } from "../util/logger.ts";
 
 const log = createLogger("server");
@@ -22,6 +24,7 @@ const PORT = Number(process.env.PORT ?? 1000);
 
 async function main() {
   ensureDatadir();
+  const skills = await ensureSkillsStore();
   const info = await db.init();
   await manager.init();
 
@@ -63,6 +66,7 @@ async function main() {
   app.use("/api/uploads", uploadsRouter);
   app.use("/api/models", modelsRouter);
   app.use("/api/search", searchRouter);
+  app.use("/api/skills", skillsRouter);
 
   const webuiDist = join(datadir.root, "webui", "dist");
   if (existsSync(join(webuiDist, "index.html"))) {
@@ -98,6 +102,7 @@ async function main() {
     log.info(`mythgram backend listening on http://localhost:${PORT}`);
     log.info(`sqlite ${info.version} (${info.driver}) at ${datadir.databaseFile}`);
     log.info(`datadir ${datadir.path}`);
+    log.info(`skills ${skills.length} registered in ${datadir.skillsFile}`);
   });
 
   server.on("error", (err: NodeJS.ErrnoException) => {

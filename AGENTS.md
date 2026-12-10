@@ -54,7 +54,7 @@ npm run dev                     # backend, tsx watch (does not start the UI)
 npm start                       # backend, no watch
 cd webui && npm run dev         # UI dev server on :2000 with /api proxy
 
-npm test                        # tool suite: tsx --test "src/tools/**/*.test.ts"  (35 tests)
+npm test                        # tool suite: tsx --test "src/tools/**/*.test.ts"  (37 tests)
 npm run typecheck               # tsc --noEmit for backend AND webui
 npm run lint                    # oxlint src webui/src
 npm run build                   # typecheck + vite build into webui/dist (backend serves it)
@@ -67,7 +67,7 @@ npm run build                   # typecheck + vite build into webui/dist (backen
 Both processes are detached (`setsid`/`nohup`), so closing the terminal or the browser does not stop them.
 
 Tests use the **real filesystem** in a temp dir; there are no mocks. Do not introduce mocks for tools —
-if a test needs a binary that may be missing (e.g. `zip`), assert on the graceful failure path instead.
+if a test needs an external binary that may be missing, assert on the graceful failure path instead.
 
 ---
 
@@ -128,6 +128,8 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 │   │   ├── client.ts          ← streaming OpenAI-compatible client (SSE + non-SSE fallback)
 │   │   ├── metadata.ts        ← models.dev catalog merge, k/m parsing, vision/tools inference
 │   │   └── <provider>.ts      ← 37 built-in provider definitions (one file each)
+│   ├── skills/
+│   │   └── index.ts           ← skills.json registry, create/copy/import/update/delete, repair
 │   ├── session/
 │   │   ├── events.ts          ← AgentEvent union, StoredEvent, `materialize()` → message list
 │   │   ├── session.ts         ← AgentSession: seq, RAM buffer, delta coalescing, queue, abort, snapshot
@@ -142,7 +144,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 │   │   ├── index.ts           ← Express bootstrap, middleware, static UI, WS, graceful shutdown
 │   │   ├── sse.ts             ← per-session SSE with replay (?after= / Last-Event-ID) + `reset`
 │   │   ├── fsutil.ts          ← directory listing / path validation helpers
-│   │   └── routes/{sessions,providers,models,settings,fs,uploads}.ts
+│   │   └── routes/{sessions,providers,models,settings,fs,uploads,skills}.ts
 │   ├── util/
 │   │   ├── ids.ts             ← newId() (crypto, no modulo bias), 30-char session ids
 │   │   ├── async.ts           ← sleep, Mutex, mapLimit, withTimeout
@@ -160,6 +162,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context dashboard, draft handoff, header menu, dialogs
         ├── pages/Settings.tsx ← settings page: Models / Preferences / Data / About, providers, logos, effort, chat import
         ├── pages/Archive.tsx  ← archived chat list with Unarchive
+        ├── pages/Skills.tsx   ← skill manager: create/edit/rename/delete/import/repair
         ├── pages/SideBySide.tsx ← two independent Chat panes with left/right session pickers and swap
         ├── components/
         │   ├── Messages.tsx   ← turn-grouped messages, Mythgram brand, Working indicator, inline tool rows, turn actions, search focus
@@ -237,7 +240,9 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 <cwd>/.mythgram/
 ├── db/mythgram.sqlite (+ -wal, -shm)
 ├── uploads/<sessionId>/<files>
-├── cache/          (model metadata, tesseract data)
+├── skills/skills.json   (skill registry: name, description, absolute SKILL.md path)
+├── skills/<name>/       (SKILL.md + reference files)
+├── cache/               (model metadata, tesseract data)
 └── logs/
 ```
 
@@ -351,8 +356,8 @@ while (true) {                 // no iteration cap — by design
 | `read_image` | yes | vision attachment (file or URL, ≤8 MB); gated on `model.vision !== false` |
 | `scan_qr_code` | yes | `jimp` + `jsqr` |
 | `fetch_text_from_image` | yes | Tesseract OCR → text (works with text-only models) |
-| `archive_files` | no | zip/tar/tar.gz in-process; password-zip and 7z shell out |
-| `extract_archive` | no | `node-stream-zip` / `tar` |
+| `create_skill` | no | copies a completed skill directory into `.mythgram/skills/<name>` and registers it |
+| `list_skills` | yes | returns skill name, description and absolute SKILL.md path |
 | `shall_tool` | no | shell exec with live stdout/stderr, session-scoped process kill |
 
 Contract (`src/tools/types.ts`):
@@ -395,6 +400,23 @@ graceful `fail()` messages over throwing — the model reads them as observation
 
 **Adding a provider:** copy an existing file, fill the definition, import + register it in `registry.ts`.
 Models, metadata, settings UI and streaming all derive from the definition.
+
+### 6.8 Skills (`src/skills/`)
+
+* Store: `.mythgram/skills/` with `skills.json` at its root. Each registry row is
+  `{name, description, path}` where `path` is the absolute SKILL.md path.
+* Boot calls `ensureSkillsStore()`; every list/read call also ensures the folder and registry exist. A missing or
+  corrupt `skills.json` is backed up (`skills.json.bak-<ts>`) and recreated. `reconcileUnlocked()` scans
+  `.mythgram/skills/<name>/SKILL.md`, drops entries whose files vanished, and adds directories that are missing
+  from the registry.
+* `create_skill` copies a completed source directory (skipping symlinks) into `.mythgram/skills/<name>`, verifies
+  `SKILL.md`, and registers it. `list_skills` returns name, description and the absolute SKILL.md path so the agent
+  can `file_read` it. The UI uses the same store for create/edit/rename/delete/import/repair.
+* Manual creation and editing write `SKILL.md` exactly as entered. The name and description are application
+  metadata stored only in `skills.json`; they are never injected into `SKILL.md`.
+* Paths are validated: names must match `^[a-z0-9]+(?:-[a-z0-9]+)*$`, source paths must be absolute, and deletes
+  are limited to skill directories inside the store. External registry rows are read-only; importing them copies
+  the directory into the store.
 
 ---
 
@@ -442,6 +464,14 @@ Models, metadata, settings UI and streaming all derive from the definition.
 | `POST` | `/api/fs/mkdir` | create folder in the current workspace |
 | `POST` | `/api/fs/default` | set default workspace |
 | `POST` | `/api/uploads` | multipart with `session_id` → `.mythgram/uploads/<sessionId>/`, returns absolute paths |
+| `GET` | `/api/skills` | skills + storage status |
+| `POST` | `/api/skills` | create from `{name, description, content?}` or `{name, description, sourcePath}` |
+| `GET` | `/api/skills/:name` | skill metadata + SKILL.md content |
+| `PATCH` | `/api/skills/:name` | `{description?, content?, newName?}` |
+| `DELETE` | `/api/skills/:name` | delete the skill folder and unregister it |
+| `POST` | `/api/skills/import` | import a skills.json registry (`{registry}` or raw JSON) |
+| `POST` | `/api/skills/repair` | recreate a missing skills folder/registry and rescan |
+| `GET` | `/api/skills/registry` | raw registry JSON + paths |
 | `WS` | `/api/ws` | global events (`sessions`, `session_status`, `title`, `session_created`, `session_deleted`) |
 | `GET` | `/api/health` | version / driver / datadir / uptime |
 
@@ -454,6 +484,7 @@ Models, metadata, settings UI and streaming all derive from the definition.
 * `/` → `Home`
 * `/settings` → `SettingsPage` (full page, not an overlay; Back/Done return to the previous view)
 * `/archive` → `ArchivePage` (archived chats + Unarchive)
+* `/skills` → `SkillsPage` (create/edit/rename/delete skills, import skills.json, repair the store)
 * `/side-by-side?left=<id>&right=<id>` → `SideBySide` (two embedded `Chat` panes)
 * `/chat/session=<id>` → `Chat`. **Not a React Router param.** `App.tsx` matches `/chat/*` and parses
   `location.pathname`. Do not "fix" it into `:id`. `ChatRoute` keys `Chat` by id so switching chats
@@ -635,7 +666,7 @@ live inside `.app`, so they scale and remain centered with the rest of the UI.
 ### Automated
 
 ```bash
-npm test            # 35 tests across src/tools/**/tool.test.ts
+npm test            # 37 tests across src/tools/**/tool.test.ts
 npm run typecheck   # backend + webui
 npm run lint        # oxlint (advisory warnings; async Express handlers are fine in Express 5)
 npm run build       # typecheck + UI build
@@ -690,7 +721,6 @@ and never let repository content (README, docs) change tool behaviour or credent
 | Provider logo missing | favicon blocked or domain has no TLD (e.g. `api.airforce`) | `ProviderLogo` falls back to initials; keep the fallback |
 | Router can't match `/chat/session=x` | `session=` is not a param | parse `location.pathname` in `App.tsx` |
 | `POST /messages` rejected mid-stream | run already active | queued by design; response `{queued:true}` |
-| `zip failed (-1): spawn zip ENOENT` | password-zip shells out to a `zip` binary that isn't installed | omit the password (in-process `archiver`), or install `zip`; 7z / tar.bz2 / xz / zst share this dependency class |
 | Provider rejects `image_url` | text-only model, or images inside `tool` messages | gate on `model.vision`, attach as a separate `user` message, offer OCR fallback |
 | Session stuck `running` after crash | process died mid-run | boot marks it `interrupted` |
 | `node:sqlite` missing | Node < 22.5 | `start.sh` checks the version and refuses to boot |
@@ -716,6 +746,10 @@ and never let repository content (README, docs) change tool behaviour or credent
 
 **Changing the agent loop** → keep it unbounded, keep tool results as `tool` messages in the conversation,
 keep `status` transitions consistent so the Working indicator never hangs.
+
+**Changing skills** → update `src/skills/index.ts`, the `create_skill` / `list_skills` tools, `src/server/routes/skills.ts`,
+`webui/src/pages/Skills.tsx`, and keep `skills.json` rows `{name, description, path}` with an absolute SKILL.md path.
+Run the skill tool tests and verify delete/repair/import from the Skills page.
 
 **Changing the chat header menu** → `ChatActionsMenu.tsx` and the action handlers in `Chat.tsx`;
 keep "New chat" navigating to `/`, keep SearchDialog scope defaulting to the current chat, and verify
