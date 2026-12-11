@@ -35,7 +35,7 @@ export function Sidebar({ sessions, settings, open, onOpenChange, onNewChat, onO
   const [pendingDelete, setPendingDelete] = useState<SessionSummary | null>(null);
   const [chatMenu, setChatMenu] = useState<{ session: SessionSummary; top: number; left: number } | null>(null);
   const [, setNow] = useState(Date.now());
-  const { width: railWidth, resizing, handleProps: resizeHandleProps } = useResizable({
+  const { width: railWidth, custom: railCustom, resizing, handleProps: resizeHandleProps } = useResizable({
     storageKey: SIDEBAR_WIDTH_KEYS.global,
     defaultWidth: SIDEBAR_WIDTH_DEFAULTS.global,
     minWidth: 220,
@@ -241,7 +241,7 @@ export function Sidebar({ sessions, settings, open, onOpenChange, onNewChat, onO
     <aside
       className={`rail${open ? " open" : ""}${resizing ? " resizing" : ""}`}
       onClick={onRailClick}
-      style={open ? { width: railWidth } : undefined}
+      style={open && railCustom ? { width: railWidth } : undefined}
     >
       {open && <div className="resize-handle right" {...resizeHandleProps} />}
       <div className="rail-collapsed">

@@ -47,8 +47,20 @@ function storedWidth(key: string, fallback: number): number {
   }
 }
 
+function hasStoredWidth(key: string): boolean {
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function readSidebarWidth(key: string, fallback: number): number {
   return storedWidth(key, fallback);
+}
+
+export function hasSidebarWidth(key: string): boolean {
+  return hasStoredWidth(key);
 }
 
 export function resetSidebarWidths(keys: readonly string[] = Object.values(SIDEBAR_WIDTH_KEYS)): void {
@@ -69,9 +81,11 @@ function appScale(): number {
 
 export function useResizable({ storageKey, defaultWidth, minWidth, maxWidth, edge, label }: Options) {
   const [width, setWidth] = useState(() => clamp(storedWidth(storageKey, defaultWidth), minWidth, maxWidth));
+  const [custom, setCustom] = useState(() => hasStoredWidth(storageKey));
   const [resizing, setResizing] = useState(false);
   const widthRef = useRef(width);
   const startRef = useRef<{ x: number; width: number } | null>(null);
+  const movedRef = useRef(false);
 
   useEffect(() => {
     widthRef.current = width;
@@ -86,19 +100,31 @@ export function useResizable({ storageKey, defaultWidth, minWidth, maxWidth, edg
       const clamped = clamp(next, minWidth, maxWidth);
       widthRef.current = clamped;
       setWidth(clamped);
+      setCustom(true);
     },
     [maxWidth, minWidth],
   );
+
+  const reset = useCallback(() => {
+    widthRef.current = defaultWidth;
+    setWidth(defaultWidth);
+    setCustom(false);
+    try {
+      localStorage.removeItem(storageKey);
+    } catch {
+      // Storage can be unavailable in private browsing.
+    }
+  }, [defaultWidth, storageKey]);
 
   useEffect(() => {
     const onReset = (event: Event) => {
       const detail = (event as CustomEvent<{ keys?: readonly string[] }>).detail;
       if (detail?.keys && !detail.keys.includes(storageKey)) return;
-      apply(defaultWidth);
+      reset();
     };
     window.addEventListener(SIDEBAR_WIDTHS_RESET_EVENT, onReset);
     return () => window.removeEventListener(SIDEBAR_WIDTHS_RESET_EVENT, onReset);
-  }, [apply, defaultWidth, storageKey]);
+  }, [reset, storageKey]);
 
   const persist = useCallback(
     (next: number) => {
@@ -117,6 +143,7 @@ export function useResizable({ storageKey, defaultWidth, minWidth, maxWidth, edg
     const panel = event.currentTarget.parentElement;
     const visualWidth = panel ? panel.getBoundingClientRect().width / appScale() : widthRef.current;
     startRef.current = { x: event.clientX, width: visualWidth };
+    movedRef.current = false;
     setResizing(true);
     document.body.classList.add("resizing-sidebar");
     try {
@@ -131,15 +158,19 @@ export function useResizable({ storageKey, defaultWidth, minWidth, maxWidth, edg
     if (!start) return;
     event.preventDefault();
     const delta = (event.clientX - start.x) / appScale();
+    if (delta === 0) return;
+    movedRef.current = true;
     apply(edge === "left" ? start.width + delta : start.width - delta);
   };
 
   const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!startRef.current) return;
     startRef.current = null;
+    const moved = movedRef.current;
+    movedRef.current = false;
     setResizing(false);
     document.body.classList.remove("resizing-sidebar");
-    persist(widthRef.current);
+    if (moved) persist(widthRef.current);
     try {
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId);
@@ -151,9 +182,11 @@ export function useResizable({ storageKey, defaultWidth, minWidth, maxWidth, edg
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const step = event.shiftKey ? 32 : 16;
+    const panel = event.currentTarget.parentElement;
+    const current = panel ? panel.getBoundingClientRect().width / appScale() : widthRef.current;
     let next: number | null = null;
-    if (event.key === "ArrowLeft") next = edge === "left" ? widthRef.current - step : widthRef.current + step;
-    if (event.key === "ArrowRight") next = edge === "left" ? widthRef.current + step : widthRef.current - step;
+    if (event.key === "ArrowLeft") next = edge === "left" ? current - step : current + step;
+    if (event.key === "ArrowRight") next = edge === "left" ? current + step : current - step;
     if (next === null) return;
     event.preventDefault();
     apply(next);
@@ -161,8 +194,7 @@ export function useResizable({ storageKey, defaultWidth, minWidth, maxWidth, edg
   };
 
   const onDoubleClick = () => {
-    apply(defaultWidth);
-    persist(defaultWidth);
+    reset();
   };
 
   const handleProps: HTMLAttributes<HTMLDivElement> = {
@@ -182,5 +214,5 @@ export function useResizable({ storageKey, defaultWidth, minWidth, maxWidth, edg
     onDoubleClick,
   };
 
-  return { width, resizing, handleProps };
+  return { width, custom, resizing, handleProps };
 }

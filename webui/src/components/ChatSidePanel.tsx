@@ -518,7 +518,7 @@ export function ChatSidePanel({
     <aside
       className={`side-panel${showingMenu ? " menu" : " full"}${presenting ? " presenting" : ""}${panelResize.resizing ? " resizing" : ""}`}
       aria-label="Workspace panel"
-      style={{ width: panelResize.width, minWidth: 0 }}
+      style={panelResize.custom ? { width: panelResize.width, minWidth: 0 } : undefined}
     >
       <div className="resize-handle left" {...panelResize.handleProps} />
       {showingMenu ? (

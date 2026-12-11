@@ -23,6 +23,7 @@ import {
 import { WorkspacePicker } from "../components/WorkspacePicker.tsx";
 import { ProviderLink, providerDomain } from "../components/ProviderLogo.tsx";
 import {
+  hasSidebarWidth,
   readSidebarWidth,
   resetSidebarWidths,
   SIDEBAR_WIDTH_DEFAULTS,
@@ -605,6 +606,9 @@ export function SettingsPage({ onChanged }: Props) {
     global: readSidebarWidth(SIDEBAR_WIDTH_KEYS.global, SIDEBAR_WIDTH_DEFAULTS.global),
     panelMenu: readSidebarWidth(SIDEBAR_WIDTH_KEYS.panelMenu, SIDEBAR_WIDTH_DEFAULTS.panelMenu),
     panelFull: readSidebarWidth(SIDEBAR_WIDTH_KEYS.panelFull, SIDEBAR_WIDTH_DEFAULTS.panelFull),
+    customGlobal: hasSidebarWidth(SIDEBAR_WIDTH_KEYS.global),
+    customPanelMenu: hasSidebarWidth(SIDEBAR_WIDTH_KEYS.panelMenu),
+    customPanelFull: hasSidebarWidth(SIDEBAR_WIDTH_KEYS.panelFull),
   }));
   const [sidebarNotice, setSidebarNotice] = useState<string | null>(null);
 
@@ -613,6 +617,9 @@ export function SettingsPage({ onChanged }: Props) {
       global: readSidebarWidth(SIDEBAR_WIDTH_KEYS.global, SIDEBAR_WIDTH_DEFAULTS.global),
       panelMenu: readSidebarWidth(SIDEBAR_WIDTH_KEYS.panelMenu, SIDEBAR_WIDTH_DEFAULTS.panelMenu),
       panelFull: readSidebarWidth(SIDEBAR_WIDTH_KEYS.panelFull, SIDEBAR_WIDTH_DEFAULTS.panelFull),
+      customGlobal: hasSidebarWidth(SIDEBAR_WIDTH_KEYS.global),
+      customPanelMenu: hasSidebarWidth(SIDEBAR_WIDTH_KEYS.panelMenu),
+      customPanelFull: hasSidebarWidth(SIDEBAR_WIDTH_KEYS.panelFull),
     });
   };
 
@@ -999,7 +1006,7 @@ export function SettingsPage({ onChanged }: Props) {
                       <div>
                         <strong>Global sidebar</strong>
                         <span>
-                          Current {sidebarWidths.global}px · default {SIDEBAR_WIDTH_DEFAULTS.global}px
+                          {sidebarWidths.customGlobal ? `Custom ${sidebarWidths.global}px` : "Default size"}
                         </span>
                       </div>
                       <button className="btn" onClick={() => resetSidebar([SIDEBAR_WIDTH_KEYS.global], "Global sidebar")}>
@@ -1010,7 +1017,7 @@ export function SettingsPage({ onChanged }: Props) {
                       <div>
                         <strong>Chat panel menu</strong>
                         <span>
-                          Current {sidebarWidths.panelMenu}px · default {SIDEBAR_WIDTH_DEFAULTS.panelMenu}px
+                          {sidebarWidths.customPanelMenu ? `Custom ${sidebarWidths.panelMenu}px` : "Default size"}
                         </span>
                       </div>
                       <button
@@ -1024,7 +1031,7 @@ export function SettingsPage({ onChanged }: Props) {
                       <div>
                         <strong>Chat panel full view</strong>
                         <span>
-                          Current {sidebarWidths.panelFull}px · default {SIDEBAR_WIDTH_DEFAULTS.panelFull}px
+                          {sidebarWidths.customPanelFull ? `Custom ${sidebarWidths.panelFull}px` : "Default size"}
                         </span>
                       </div>
                       <button

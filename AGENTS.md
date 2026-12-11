@@ -578,8 +578,11 @@ Models, metadata, settings UI and streaming all derive from the definition.
   `.resize-handle` on the edge next to the chat: drag with a mouse, pen or touch, use the arrow keys
   when the handle is focused, or double-click to reset. Widths are persisted in `localStorage`
   (`mythgram.sidebar.width`, `mythgram.panel.menu.width`, `mythgram.panel.full.width`). The menu and
-  full-panel widths are independent. On mobile the right panel is `position: fixed` so its handle
-  remains reachable even when the left sidebar is open.
+  full-panel widths are independent. Until a pane is dragged it keeps its original CSS width
+  (`284px` sidebar, `min(320px, 40vw)` menu, `min(720px, 62vw)` full panel, plus the mobile media
+  overrides); an inline width is only applied after a drag. Reset removes the inline width and the
+  stored key, so the original responsive defaults return. On mobile the right panel is
+  `position: fixed` so its handle remains reachable even when the left sidebar is open.
 * **Files** browses the session workspace through `/api/workspace/*` with a text file viewer.
 * **Terminal** mounts xterm.js against `/api/terminal`; the backend prefers `node-pty` and falls back to
   `script` (real PTY on Linux/macOS) or PowerShell, so colours and interactive programs work.
@@ -721,11 +724,12 @@ service, initials fallback); the logo is a link to the provider website. Cards a
 per-provider reasoning. Custom providers also expose an "Add model manually" form (model id, context
 limit, output limit, vision) and a trash button on manual rows.
 Preferences handles the active model, default reasoning effort (`default` | `high` | `low` | `medium` |
-`max` + custom), workspace, and sidebar-size resets. The **Sidebar size** card shows the current and
-default widths and can reset the global sidebar, the chat panel menu, the chat panel full view, or all
-three. Reset clears the matching `localStorage` keys and dispatches `mythgram:sidebar-widths-reset`, so
-mounted resize handles snap back immediately without a reload. Data imports a downloaded JSON chat
-backup as a new chat and links to it. About shows datadir/workspace/platform/provider counts.
+`max` + custom), workspace, and sidebar-size resets. The **Sidebar size** card shows `Default size` or
+`Custom <n>px` for each pane and can reset the global sidebar, the chat panel menu, the chat panel full
+view, or all three. Reset clears the matching `localStorage` keys and dispatches
+`mythgram:sidebar-widths-reset`, so mounted resize handles drop their inline width and return to the
+original CSS defaults immediately without a reload. Data imports a downloaded JSON chat backup as a new
+chat and links to it. About shows datadir/workspace/platform/provider counts.
 `settings-main > * { max-width: 980px; margin-inline: auto; }` keeps the page readable and centered on
 wide screens.
 
