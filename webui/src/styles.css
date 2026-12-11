@@ -4065,6 +4065,53 @@ button.chip:hover {
   justify-content: flex-end;
 }
 
+.settings-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.settings-preset span {
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.settings-preset:hover {
+  border-color: var(--line-strong);
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.settings-preset.active {
+  border-color: var(--line-strong);
+  background: var(--active);
+  color: var(--fg);
+}
+
+.settings-preset.active span {
+  color: var(--muted);
+}
+
+.settings-preset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .settings-reset-list {
   display: flex;
   flex-direction: column;

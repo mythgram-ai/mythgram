@@ -65,6 +65,20 @@ function parseContextLimit(input: string): number | null {
   return Math.round(n);
 }
 
+/** Show large token limits in the same k/m shorthand the input accepts. */
+function tokenInputValue(value: number | null): string {
+  if (value == null) return "";
+  if (value >= 1_000_000 && value % 1_000_000 === 0) return `${value / 1_000_000}m`;
+  if (value >= 1_000 && value % 1_000 === 0) return `${value / 1_000}k`;
+  return String(value);
+}
+
+const TEMPERATURE_PRESETS = [
+  { label: "Precise", value: "0.2" },
+  { label: "Balanced", value: "0.7" },
+  { label: "Creative", value: "1" },
+];
+
 function HeaderEditor({ pairs, onChange }: { pairs: HeaderPair[]; onChange: (pairs: HeaderPair[]) => void }) {
   const update = (index: number, patch: Partial<HeaderPair>) =>
     onChange(pairs.map((pair, i) => (i === index ? { ...pair, ...patch } : pair)));
@@ -597,6 +611,11 @@ export function SettingsPage({ onChanged }: Props) {
   const [selectError, setSelectError] = useState<string | null>(null);
   const [effort, setEffort] = useState("default");
   const [customEffort, setCustomEffort] = useState("");
+  const [temperature, setTemperature] = useState("");
+  const [maxTokens, setMaxTokens] = useState("");
+  const [generationBusy, setGenerationBusy] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [generationNotice, setGenerationNotice] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
@@ -643,6 +662,8 @@ export function SettingsPage({ onChanged }: Props) {
     const savedEffort = settingsRes.settings.reasoning_effort ?? "default";
     setEffort(savedEffort);
     setCustomEffort(REASONING_PRESETS.includes(savedEffort) ? "" : savedEffort);
+    setTemperature(settingsRes.settings.temperature == null ? "" : String(settingsRes.settings.temperature));
+    setMaxTokens(tokenInputValue(settingsRes.settings.max_tokens));
     onChanged();
   };
 
@@ -698,6 +719,62 @@ export function SettingsPage({ onChanged }: Props) {
     onChanged();
   };
 
+  const applyGeneration = async (temperatureValue: number | null, maxTokensValue: number | null) => {
+    setGenerationBusy(true);
+    setGenerationError(null);
+    setGenerationNotice(null);
+    try {
+      const res = await api.saveSettings({ temperature: temperatureValue, max_tokens: maxTokensValue });
+      setSettings(res.settings);
+      setTemperature(res.settings.temperature == null ? "" : String(res.settings.temperature));
+      setMaxTokens(tokenInputValue(res.settings.max_tokens));
+      setGenerationNotice("Generation settings saved. They apply to the next request.");
+      onChanged();
+    } catch (err) {
+      setGenerationError((err as Error).message);
+    } finally {
+      setGenerationBusy(false);
+    }
+  };
+
+  const saveGeneration = () => {
+    const temperatureRaw = temperature.trim();
+    let temperatureValue: number | null = null;
+    if (temperatureRaw) {
+      const parsed = Number(temperatureRaw);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 2) {
+        setGenerationError("Temperature must be a number between 0 and 2.");
+        return;
+      }
+      temperatureValue = Math.round(parsed * 100) / 100;
+    }
+
+    const maxTokensRaw = maxTokens.trim();
+    let maxTokensValue: number | null = null;
+    if (maxTokensRaw) {
+      const parsed = parseContextLimit(maxTokensRaw);
+      if (!parsed) {
+        setGenerationError("Max tokens must be a positive number (e.g. 8k or 1m).");
+        return;
+      }
+      maxTokensValue = parsed;
+    }
+
+    void applyGeneration(temperatureValue, maxTokensValue);
+  };
+
+  const resetGeneration = () => {
+    setTemperature("");
+    setMaxTokens("");
+    void applyGeneration(null, null);
+  };
+
+  useEffect(() => {
+    if (!generationNotice) return;
+    const timer = setTimeout(() => setGenerationNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [generationNotice]);
+
   const changeWorkspace = async (path: string) => {
     await api.setDefaultWorkspace(path);
     setPickerOpen(false);
@@ -738,6 +815,7 @@ export function SettingsPage({ onChanged }: Props) {
 
   const effortOptions = ["default", "low", "medium", "high", "max", "custom"];
   const effortIsPreset = REASONING_PRESETS.includes(effort);
+  const maxTokensPreview = maxTokens.trim() ? parseContextLimit(maxTokens) : null;
   const activeProvider = providers.find((provider) => provider.id === settings?.default_provider) ?? null;
   const customCount = providers.filter((provider) => provider.isCustom).length;
 
@@ -965,6 +1043,95 @@ export function SettingsPage({ onChanged }: Props) {
                   <div className="hint">
                     Sent as <code>reasoning_effort</code>. “default” inherits the provider setting; when both are default, the
                     field is omitted. Changes save automatically.
+                  </div>
+                </div>
+              </section>
+
+              <section className="settings-card">
+                <div className="settings-card-head">
+                  <div>
+                    <h3>Generation</h3>
+                    <p>Sampling temperature and the maximum number of tokens each response may generate.</p>
+                  </div>
+                  <button className="btn" onClick={resetGeneration} disabled={generationBusy}>
+                    Use provider defaults
+                  </button>
+                </div>
+                <div className="settings-card-body">
+                  <div className="settings-form-grid">
+                    <div className="field">
+                      <label>Temperature</label>
+                      <input
+                        inputMode="decimal"
+                        value={temperature}
+                        placeholder="Provider default"
+                        onChange={(event) => {
+                          setTemperature(event.target.value);
+                          setGenerationError(null);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            saveGeneration();
+                          }
+                        }}
+                        disabled={generationBusy}
+                      />
+                      <div className="settings-preset-row">
+                        {TEMPERATURE_PRESETS.map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            className={`settings-preset${temperature === preset.value ? " active" : ""}`}
+                            onClick={() => {
+                              setTemperature(preset.value);
+                              setGenerationError(null);
+                            }}
+                            disabled={generationBusy}
+                          >
+                            {preset.label} <span>{preset.value}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="hint">
+                        0 is focused and deterministic, 2 is the most random. Leave blank to use the provider default.
+                      </div>
+                    </div>
+                    <div className="field">
+                      <label>Max tokens</label>
+                      <input
+                        inputMode="text"
+                        value={maxTokens}
+                        placeholder="e.g. 8k or 1m"
+                        onChange={(event) => {
+                          setMaxTokens(event.target.value);
+                          setGenerationError(null);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            saveGeneration();
+                          }
+                        }}
+                        disabled={generationBusy}
+                      />
+                      <div className="hint">
+                        {maxTokensPreview
+                          ? `= ${maxTokensPreview.toLocaleString()} output tokens per response.`
+                          : "Upper bound on output tokens. Use k for thousands and m for millions. Leave blank for the provider or model default."}
+                      </div>
+                    </div>
+                  </div>
+                  {generationError && <div className="error-box">{generationError}</div>}
+                  {generationNotice && (
+                    <div className="hint settings-reset-notice">
+                      <Check size={13} /> {generationNotice}
+                    </div>
+                  )}
+                  <div className="settings-form-actions">
+                    <button className="btn primary" onClick={saveGeneration} disabled={generationBusy}>
+                      {generationBusy ? "Saving…" : "Save generation settings"}
+                    </button>
                   </div>
                 </div>
               </section>
