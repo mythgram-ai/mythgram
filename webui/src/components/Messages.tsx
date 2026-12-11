@@ -11,7 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { getClassWithColor } from "file-icons-js";
-import type { Design, MessageView, SlideProject, ToolCallView } from "../lib/types.ts";
+import type { Artifact, Design, MessageView, SlideProject, ToolCallView } from "../lib/types.ts";
 import { api } from "../lib/api.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { Markdown } from "./Markdown.tsx";
@@ -48,7 +48,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { Logo } from "./Logo.tsx";
-import { ArtifactPreview } from "./ArtifactPreview.tsx";
+import { ArtifactTypeIcon } from "./ArtifactPreview.tsx";
 
 function prettyArgs(args: string): string {
   try {
@@ -329,26 +329,8 @@ const ToolCall = memo(function ToolCall({ call }: { call: ToolCallView }) {
   );
 });
 
-/** Rich preview for tools that present artifacts, slides or designs. */
-const ToolResultPreview = memo(function ToolResultPreview({ call }: { call: ToolCallView }) {
-  if (call.status === "running") return null;
-  const args = parseToolArgs(call.args);
-
-  if (call.name === "show_artifact_to_user" || call.name === "save_artifacts") {
-    const id = stringArg(args, "artifact_id") || /artifact_id=([a-z0-9]+)/.exec(call.output ?? "")?.[1] || "";
-    return id ? <div className="tool-present"><ArtifactPreview artifactId={id} compact /></div> : null;
-  }
-
-  return null;
-});
-
 const ToolBlock = memo(function ToolBlock({ call }: { call: ToolCallView }) {
-  return (
-    <>
-      <ToolCall call={call} />
-      <ToolResultPreview call={call} />
-    </>
-  );
+  return <ToolCall call={call} />;
 });
 
 const SlidePresentationCard = memo(function SlidePresentationCard({
@@ -464,6 +446,64 @@ function DesignCards({
     <div className="slide-cards" aria-label="Presented designs">
       {designIds.map((designId) => (
         <DesignPresentationCard key={designId} designId={designId} onOpen={onOpen} />
+      ))}
+    </div>
+  );
+}
+
+const ArtifactPresentationCard = memo(function ArtifactPresentationCard({
+  artifactId,
+  onOpen,
+}: {
+  artifactId: string;
+  onOpen: (artifactId: string) => void;
+}) {
+  const [artifact, setArtifact] = useState<Artifact | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .artifact(artifactId)
+      .then((res) => !cancelled && setArtifact(res.artifact))
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [artifactId]);
+
+  if (failed) return null;
+
+  return (
+    <div className="slide-card">
+      <span className="slide-card-icon" aria-hidden="true">
+        {artifact ? <ArtifactTypeIcon type={artifact.type} size={18} /> : <Boxes size={18} />}
+      </span>
+      <span className="slide-card-copy">
+        <span className="slide-card-title">{artifact?.title ?? "Artifact"}</span>
+        <span className="slide-card-meta">
+          {artifact ? `${artifact.type} · ${artifact.filename}` : "Preparing artifact…"}
+        </span>
+      </span>
+      <button type="button" className="slide-card-open" onClick={() => onOpen(artifactId)}>
+        Open <ChevronRight size={14} />
+      </button>
+    </div>
+  );
+});
+
+function ArtifactCards({
+  artifactIds,
+  onOpen,
+}: {
+  artifactIds: string[];
+  onOpen: (artifactId: string) => void;
+}) {
+  if (!artifactIds.length) return null;
+  return (
+    <div className="slide-cards" aria-label="Presented artifacts">
+      {artifactIds.map((artifactId) => (
+        <ArtifactPresentationCard key={artifactId} artifactId={artifactId} onOpen={onOpen} />
       ))}
     </div>
   );
@@ -1163,6 +1203,22 @@ function presentedDesignIds(messages: MessageView[]): string[] {
   return [...ids];
 }
 
+/** Artifact IDs from completed show_artifact_to_user calls in this turn, deduped in presentation order. */
+function presentedArtifactIds(messages: MessageView[]): string[] {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    for (const call of message.toolCalls ?? []) {
+      if (call.name !== "show_artifact_to_user" || call.status !== "done") continue;
+      const args = parseToolArgs(call.args);
+      const fromArgs = stringArg(args, "artifact_id").trim();
+      const fromOutput = /artifact_id=([a-z0-9]+)/.exec(call.output ?? "")?.[1] ?? "";
+      const id = fromArgs || fromOutput;
+      if (id) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
 /** Split a turn into text answers and the runs of reasoning/tool blocks that precede each one. */
 function buildTurnItems(messages: MessageView[]): TurnItem[] {
   const items: TurnItem[] = [];
@@ -1195,6 +1251,7 @@ function AssistantTurn({
   onRetry,
   onOpenSlides,
   onOpenDesigns,
+  onOpenArtifacts,
 }: {
   messages: MessageView[];
   user?: MessageView;
@@ -1204,6 +1261,7 @@ function AssistantTurn({
   onRetry?: () => void;
   onOpenSlides: (projectId: string) => void;
   onOpenDesigns: (designId: string) => void;
+  onOpenArtifacts: (artifactId: string) => void;
 }) {
   const [metaOpen, setMetaOpen] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
@@ -1228,6 +1286,7 @@ function AssistantTurn({
   const items = buildTurnItems(visible);
   const slideProjects = presentedProjectIds(visible);
   const designIds = presentedDesignIds(visible);
+  const artifactIds = presentedArtifactIds(visible);
   const lastItem = items[items.length - 1];
   const activeGroup = active && lastItem?.blocks ? lastItem.key : null;
 
@@ -1295,6 +1354,7 @@ function AssistantTurn({
 
       <SlideCards projectIds={slideProjects} onOpen={onOpenSlides} />
       <DesignCards designIds={designIds} onOpen={onOpenDesigns} />
+      <ArtifactCards artifactIds={artifactIds} onOpen={onOpenArtifacts} />
 
       {active && <Working />}
       {stopped && <div className="assistant-note">Stopped</div>}
@@ -1330,9 +1390,20 @@ interface ListProps {
   onRetry?: () => void;
   onOpenSlides: (projectId: string) => void;
   onOpenDesigns: (designId: string) => void;
+  onOpenArtifacts: (artifactId: string) => void;
 }
 
-export function MessageList({ messages, streamingId, busy, loading, focusMessageId, onRetry, onOpenSlides, onOpenDesigns }: ListProps) {
+export function MessageList({
+  messages,
+  streamingId,
+  busy,
+  loading,
+  focusMessageId,
+  onRetry,
+  onOpenSlides,
+  onOpenDesigns,
+  onOpenArtifacts,
+}: ListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const lastFocus = useRef<string | null>(null);
@@ -1437,12 +1508,13 @@ export function MessageList({ messages, streamingId, busy, loading, focusMessage
                     onRetry={onRetry}
                     onOpenSlides={onOpenSlides}
                     onOpenDesigns={onOpenDesigns}
+                    onOpenArtifacts={onOpenArtifacts}
                   />
                 )}
               </div>
             );
           })}
-          {busy && turns.length === 0 && <AssistantTurn messages={[]} active streamingId={null} onOpenSlides={onOpenSlides} onOpenDesigns={onOpenDesigns} />}
+          {busy && turns.length === 0 && <AssistantTurn messages={[]} active streamingId={null} onOpenSlides={onOpenSlides} onOpenDesigns={onOpenDesigns} onOpenArtifacts={onOpenArtifacts} />}
           {messages.length === 0 && !busy && (
             <div className="empty" style={{ textAlign: "center", paddingTop: 60 }}>
               Send a message to start.

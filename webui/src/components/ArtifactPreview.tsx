@@ -27,6 +27,7 @@ interface Props {
   artifactId: string;
   initial?: Artifact | null;
   compact?: boolean;
+  thumbnail?: boolean;
   className?: string;
   full?: boolean;
   onClose?: () => void;
@@ -123,6 +124,22 @@ function parseCsv(text: string, delimiter = ",", maxRows = 300, maxCols = 40): s
     rows.push(row);
   }
   return rows.map((value) => value.slice(0, maxCols));
+}
+
+function detectDelimiter(text: string, filename: string): string {
+  if (filename.toLowerCase().endsWith(".tsv")) return "\t";
+  const firstLine = text.split(/\r?\n/, 1)[0] ?? "";
+  const candidates = [",", "\t", ";"];
+  let best = ",";
+  let bestCount = 0;
+  for (const candidate of candidates) {
+    const count = firstLine.split(candidate).length - 1;
+    if (count > bestCount) {
+      best = candidate;
+      bestCount = count;
+    }
+  }
+  return best;
 }
 
 /**
@@ -247,6 +264,7 @@ export function ArtifactPreview({
   artifactId,
   initial,
   compact = false,
+  thumbnail = false,
   className = "",
   full = false,
   onClose,
@@ -254,7 +272,7 @@ export function ArtifactPreview({
   const [artifact, setArtifact] = useState<Artifact | null>(initial ?? null);
   const [content, setContent] = useState<string | null>(null);
   const [raw, setRaw] = useState(false);
-  const [loading, setLoading] = useState(!initial);
+  const [loading, setLoading] = useState(() => !initial || !["html", "design", "slides"].includes(initial.type));
   const [error, setError] = useState<string | null>(null);
 
   const visual = artifact ? ["html", "design", "slides"].includes(artifact.type) : false;
@@ -267,16 +285,20 @@ export function ArtifactPreview({
     setContent(null);
     setRaw(false);
     setError(null);
-    setLoading(!initial);
+    setLoading(true);
     void (async () => {
       try {
         const meta = initial ? { artifact: initial } : await api.artifact(artifactId);
         if (cancelled) return;
         setArtifact(meta.artifact);
-        setLoading(false);
-        if (!["html", "design", "slides"].includes(meta.artifact.type)) {
-          const full = await api.artifactContent(artifactId);
-          if (!cancelled) setContent(full.content);
+        if (["html", "design", "slides"].includes(meta.artifact.type)) {
+          setLoading(false);
+          return;
+        }
+        const full = await api.artifactContent(artifactId);
+        if (!cancelled) {
+          setContent(full.content);
+          setLoading(false);
         }
       } catch (err) {
         if (!cancelled) {
@@ -316,52 +338,56 @@ export function ArtifactPreview({
 
   const csvRows = useMemo(() => {
     if (artifact?.type !== "csv" || content === null) return [];
-    const delimiter = artifact.filename.toLowerCase().endsWith(".tsv") ? "\t" : ",";
+    const delimiter = detectDelimiter(content, artifact.filename);
     return parseCsv(content, delimiter, full ? 5000 : 300, full ? 200 : 40);
   }, [artifact, content, full]);
 
   const codeLanguage = artifact ? LANGUAGE[extension(artifact.filename)] ?? "" : "";
-  const bodyHeight = compact ? 210 : 420;
+  const bodyHeight = thumbnail ? 200 : compact ? 220 : 420;
   const rawSrc = `/api/artifacts/${encodeURIComponent(artifactId)}/raw`;
   const wrapText = artifact?.type === "text" || artifact?.type === "docs";
 
   return (
-    <div className={`asset-preview${compact ? " compact" : ""}${full ? " full" : ""} ${className}`.trim()}>
-      <div className="asset-preview-head">
-        {full && onClose && (
-          <button className="asset-action" onClick={onClose} title="Back to artifacts" aria-label="Back to artifacts">
-            <ArrowLeft size={14} />
-            <span>Back</span>
-          </button>
-        )}
-        <span className="asset-preview-icon" aria-hidden="true">
-          {artifact ? <ArtifactTypeIcon type={artifact.type} size={15} /> : <FileText size={15} />}
-        </span>
-        <span className="asset-preview-title" title={artifact?.file ?? artifactId}>
-          {artifact?.title ?? "Artifact"}
-        </span>
-        <span className="asset-badge">{artifact?.type ?? "artifact"}</span>
-        <span className="asset-preview-actions">
-          <button
-            type="button"
-            className={`asset-action${raw ? " active" : ""}`}
-            onClick={() => void toggleRaw()}
-            title={raw ? "Show rendered view" : "Show raw content"}
-            aria-pressed={raw}
-          >
-            {raw ? <Eye size={14} /> : <Code2 size={14} />}
-            <span>{raw ? "Rendered" : "Raw"}</span>
-          </button>
-          {visual && (
-            <a className="asset-action" href={rawSrc} target="_blank" rel="noreferrer" title="Open in a new tab">
-              <ExternalLink size={14} />
-            </a>
+    <div
+      className={`asset-preview${compact ? " compact" : ""}${thumbnail ? " thumbnail" : ""}${full ? " full" : ""} ${className}`.trim()}
+    >
+      {!thumbnail && (
+        <div className="asset-preview-head">
+          {full && onClose && (
+            <button className="asset-action" onClick={onClose} title="Back to artifacts" aria-label="Back to artifacts">
+              <ArrowLeft size={14} />
+              <span>Back</span>
+            </button>
           )}
-          <a className="asset-action" href={`/api/artifacts/${encodeURIComponent(artifactId)}/download`} title="Download artifact">
-            <Download size={14} />
-          </a>
-        </span>
-      </div>
+          <span className="asset-preview-icon" aria-hidden="true">
+            {artifact ? <ArtifactTypeIcon type={artifact.type} size={15} /> : <FileText size={15} />}
+          </span>
+          <span className="asset-preview-title" title={artifact?.file ?? artifactId}>
+            {artifact?.title ?? "Artifact"}
+          </span>
+          <span className="asset-badge">{artifact?.type ?? "artifact"}</span>
+          <span className="asset-preview-actions">
+            <button
+              type="button"
+              className={`asset-action${raw ? " active" : ""}`}
+              onClick={() => void toggleRaw()}
+              title={raw ? "Show rendered view" : "Show raw content"}
+              aria-pressed={raw}
+            >
+              {raw ? <Eye size={14} /> : <Code2 size={14} />}
+              <span>{raw ? "Rendered" : "Raw"}</span>
+            </button>
+            {visual && (
+              <a className="asset-action" href={rawSrc} target="_blank" rel="noreferrer" title="Open in a new tab">
+                <ExternalLink size={14} />
+              </a>
+            )}
+            <a className="asset-action" href={`/api/artifacts/${encodeURIComponent(artifactId)}/download`} title="Download artifact">
+              <Download size={14} />
+            </a>
+          </span>
+        </div>
+      )}
 
       {error && <div className="error-box asset-error">{error}</div>}
       {loading ? (
@@ -376,10 +402,26 @@ export function ArtifactPreview({
           {raw ? (
             <pre className={`asset-raw${wrapText ? " wrap" : ""}`}>{content ?? ""}</pre>
           ) : visual && artifact ? (
-            artifact.type === "design" && full ? (
-              <ArtifactDesignView artifactId={artifact.id} />
-            ) : artifact.type === "slides" && full ? (
-              <ArtifactSlideView artifactId={artifact.id} />
+            artifact.type === "design" ? (
+              full ? (
+                <ArtifactDesignView artifactId={artifact.id} />
+              ) : (
+                <ScaledArtifactFrame
+                  src={rawSrc}
+                  viewportWidth={1200}
+                  viewportHeight={800}
+                />
+              )
+            ) : artifact.type === "slides" ? (
+              full ? (
+                <ArtifactSlideView artifactId={artifact.id} />
+              ) : (
+                <ScaledArtifactFrame
+                  src={rawSrc}
+                  viewportWidth={1280}
+                  viewportHeight={720}
+                />
+              )
             ) : (
               <iframe
                 className="asset-frame"

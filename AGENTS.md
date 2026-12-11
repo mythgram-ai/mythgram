@@ -168,7 +168,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         ├── pages/Settings.tsx ← settings page: Models / Preferences / Data / About, providers, logos, effort, chat import
         ├── pages/Archive.tsx  ← archived chat list with Unarchive
         ├── pages/Skills.tsx   ← skill manager: create/edit/rename/delete/import/repair
-        ├── pages/Artifacts.tsx ← artifact manager: search, create/edit/delete, rendered + raw previews
+        ├── pages/Artifacts.tsx ← artifact manager: search, type filter, create/edit/delete, thumbnail cards + full preview popup
         ├── pages/Slides.tsx   ← slide project manager: preview, rename, delete, zip export (PNG/JPG/PPTX)
         ├── pages/Designs.tsx  ← design gallery: responsive preview, rename, delete, download
         ├── pages/SideBySide.tsx ← two independent Chat panes with left/right session pickers and swap
@@ -183,7 +183,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
         │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop/add-to-queue
         │   ├── ChatSidePanel.tsx ← right rail + panel: Files, Terminal, Artifacts, Slides, Design
-        │   ├── ArtifactPreview.tsx ← type-aware artifact viewer; `full` mode fills the panel (markdown/docs/text/code/JSON/CSV/HTML/design/slides) with raw toggle
+        │   ├── ArtifactPreview.tsx ← type-aware artifact viewer; `thumbnail` cards, `full` panel/modal modes (markdown/docs/text/code/JSON/CSV/HTML/design/slides) with raw toggle
         │   ├── SlideViewer.tsx ← slide navigation + download dialog (PNG/JPG/PPTX zip)
         │   ├── DesignPreview.tsx ← fixed-viewport design iframe, desktop/tablet/mobile/custom preview
         │   ├── DesignCanvas.tsx ← pannable/zoomable design canvas for the chat side panel
@@ -381,7 +381,7 @@ while (true) {                 // no iteration cap — by design
 | `shall_tool` | no | shell exec with live stdout/stderr, session-scoped process kill |
 | `save_artifacts` | no | copies an absolute file into `.mythgram/artifacts/<id>/`; rejects media |
 | `list_artifacts` | yes | artifact ids, titles, types, descriptions and absolute paths |
-| `show_artifact_to_user` | no | presents a stored artifact inline with rendered/raw views |
+| `show_artifact_to_user` | no | presents a stored artifact as an `ArtifactPresentationCard` after the turn's final text; Open focuses the Artifacts side panel |
 | `organize_slides` | no | groups absolute HTML files into a named slide project |
 | `manage_slides` | no | delete/replace/reorder slides, rename or delete a project |
 | `present_slides` | no | registers presented projects; chat shows an **Open** card, not an inline slide |
@@ -525,7 +525,7 @@ Models, metadata, settings UI and streaming all derive from the definition.
 * `/settings` → `SettingsPage` (full page, not an overlay; Back/Done return to the previous view)
 * `/archive` → `ArchivePage` (archived chats + Unarchive)
 * `/skills` → `SkillsPage` (create/edit/rename/delete skills, import skills.json, repair the store)
-* `/artifacts` → `ArtifactsPage` (search, create/edit/delete, rendered/raw previews, download)
+* `/artifacts` → `ArtifactsPage` (search, type filter, create/edit/delete, thumbnail cards that open a full preview popup, download)
 * `/slides` → `SlidesPage` (preview projects, rename/delete, download PNG/JPG/PPTX as a zip)
 * `/designs` → `DesignsPage` (gallery, responsive preview widths, rename/delete, download). Cards and the
   modal render each HTML design at a real 1440×900 / 834×1112 / 390×844 viewport and scale the whole
@@ -572,7 +572,8 @@ Models, metadata, settings UI and streaming all derive from the definition.
   `script` (real PTY on Linux/macOS) or PowerShell, so colours and interactive programs work.
 * **Artifacts** lists stored assets as type-icon cards. Opening one enters the same focused mode as
   Slides: panel head and tab bar are hidden, the panel widens, and only the artifact viewer remains
-  with a **Back** button (Escape also returns). Rendering is type-aware and fills the panel: Markdown,
+  with a **Back** button (Escape also returns). `show_artifact_to_user` cards use `panelArtifactFocus`
+  to open the same focused view directly from chat. Rendering is type-aware and fills the panel: Markdown,
   docs, text, code and pretty-printed JSON use the full-height scroll body; CSV becomes a real table;
   HTML fills an iframe; `design` renders in a responsive design canvas (desktop/tablet/mobile/custom);
   `slides` renders in a 16:9 stage scaled from 1280×720. A Raw toggle and download stay available.
@@ -603,6 +604,16 @@ Models, metadata, settings UI and streaming all derive from the definition.
 * Each card shows the design name and an **Open** button. Open selects the design in the right side
   panel's Design tab (`panelDesignFocus`) and centers it on the canvas.
 * In embedded/side-by-side chats where there is no right panel, Open falls back to `/designs`.
+
+### Artifact presentation cards
+
+* `show_artifact_to_user` does **not** render the artifact inside the tool block or inline in the
+  transcript. Completed calls produce an `ArtifactPresentationCard` after the final assistant text,
+  matching slides and designs.
+* Each card shows the artifact title, type and filename plus an **Open** button. Open selects the
+  artifact in the right side panel's Artifacts tab (`panelArtifactFocus`) and enters the focused viewer.
+* `save_artifacts` stays a normal tool row and does not produce a card.
+* In embedded/side-by-side chats where there is no right panel, Open falls back to `/artifacts`.
 
 ### `SessionStream` (`src/lib/stream.ts`)
 

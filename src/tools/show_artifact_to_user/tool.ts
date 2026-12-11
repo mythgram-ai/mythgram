@@ -11,7 +11,8 @@ export const schema = z.object({
 
 export const showArtifactToUserTool = defineTool({
   name: "show_artifact_to_user",
-  description: "Show an artifact preview to the user. Use the artifact ID to present the artifact.",
+  description:
+    "Present a saved artifact to the user as an Open card at the end of the response. Use the artifact ID from list_artifacts or save_artifacts.",
   schema,
   async execute(args) {
     try {

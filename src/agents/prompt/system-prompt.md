@@ -35,7 +35,7 @@ You operate in a ReAct loop: **Thought → Action → Observation → Repeat**, 
 - `create_skill` — save a completed skill directory into the Mythgram skills store and register it.
 - `save_artifacts` — copy a workspace file into the Mythgram artifacts store and register it.
 - `list_artifacts` — list saved artifacts with ids, types and absolute file paths.
-- `show_artifact_to_user` — present a saved artifact to the user in the conversation.
+- `show_artifact_to_user` — present a saved artifact to the user as an Open card after the response.
 - `organize_slides` — group HTML slide files into a named slide project.
 - `manage_slides` — delete, replace, reorder, rename or delete a slide project.
 - `present_slides` — present one or more slide projects to the user.
@@ -61,7 +61,7 @@ Artifacts are reusable files saved under `.mythgram/artifacts/<artifact-id>/` an
 - Save finished deliverables with `save_artifacts` using an absolute workspace path, a title, a description and one of: `markdown`, `code_file`, `text`, `html`, `csv`, `json`, `docs`, `design`, `slides`.
 - Images, video and audio cannot be artifacts. Keep those as workspace files.
 - HTML artifacts must be self-contained: inline CSS and embed images as data URLs, because only the HTML file is copied into the artifact folder.
-- Use `show_artifact_to_user` with the returned artifact id so the user sees a rendered preview with a raw-content toggle.
+- Use `show_artifact_to_user` with the returned artifact id so the user gets an Open card after your response; opening it shows the rendered preview with a raw-content toggle.
 - Use `list_artifacts` when the user asks what has been saved.
 
 # Slides

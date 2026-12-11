@@ -51,13 +51,15 @@ function PanelLoading({ label }: { label: string }) {
 function ArtifactsPanel({
   onOpenPage,
   onFocusChange,
+  focus,
 }: {
   onOpenPage: () => void;
   onFocusChange?: (presenting: boolean) => void;
+  focus?: { id: string; nonce: number } | null;
 }) {
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(focus?.id ?? null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,15 +75,31 @@ function ArtifactsPanel({
   useEffect(load, [load]);
   useAssetsRefresh("artifacts", load);
 
+  useEffect(() => {
+    if (!focus?.id) return;
+    setSelectedId(focus.id);
+    setQuery("");
+  }, [focus]);
+
   const selected = artifacts.find((artifact) => artifact.id === selectedId) ?? null;
+  const opening = Boolean(focus?.id && selectedId === focus.id && !selected && !error);
+  const presenting = Boolean(selected) || opening;
 
   useEffect(() => {
-    if (selectedId && !selected) setSelectedId(null);
-  }, [selectedId, selected]);
+    if (!loading && selectedId && !selected) setSelectedId(null);
+  }, [loading, selectedId, selected]);
 
   useEffect(() => {
-    onFocusChange?.(Boolean(selected));
-  }, [onFocusChange, selected]);
+    onFocusChange?.(presenting);
+  }, [onFocusChange, presenting]);
+
+  if (opening) {
+    return (
+      <div className="asset-loading artifact-opening">
+        <Loader2 size={16} className="spin" /> Opening artifact…
+      </div>
+    );
+  }
 
   if (selected) {
     return (
@@ -304,9 +322,10 @@ interface Props {
   workspace: string;
   slideFocus?: { id: string; nonce: number } | null;
   designFocus?: { id: string; nonce: number } | null;
+  artifactFocus?: { id: string; nonce: number } | null;
 }
 
-export function ChatSidePanel({ open, tab, onTab, onToggle, workspace, slideFocus, designFocus }: Props) {
+export function ChatSidePanel({ open, tab, onTab, onToggle, workspace, slideFocus, designFocus, artifactFocus }: Props) {
   const navigate = useNavigate();
   const [slidesPresenting, setSlidesPresenting] = useState(false);
   const [artifactsPresenting, setArtifactsPresenting] = useState(false);
@@ -392,7 +411,11 @@ export function ChatSidePanel({ open, tab, onTab, onToggle, workspace, slideFocu
         {tab === "files" && <FileBrowser root={workspace} />}
         {tab === "terminal" && <TerminalView cwd={workspace} />}
         {tab === "artifacts" && (
-          <ArtifactsPanel onOpenPage={() => navigate("/artifacts")} onFocusChange={setArtifactsPresenting} />
+          <ArtifactsPanel
+            onOpenPage={() => navigate("/artifacts")}
+            onFocusChange={setArtifactsPresenting}
+            focus={artifactFocus}
+          />
         )}
         {tab === "slides" && (
           <SlidesPanel

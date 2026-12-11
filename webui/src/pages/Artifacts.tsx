@@ -6,6 +6,7 @@ import {
   Check,
   Copy,
   Download,
+  Maximize2,
   Pencil,
   Plus,
   RefreshCw,
@@ -42,6 +43,7 @@ export function ArtifactsPage() {
   const [editorError, setEditorError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Artifact | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [selected, setSelected] = useState<Artifact | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -102,6 +104,8 @@ export function ArtifactsPage() {
           title: editor.title,
           description: editor.description,
         });
+        const updated = { ...editor.artifact, title: editor.title, description: editor.description };
+        setSelected((current) => (current?.id === updated.id ? updated : current));
         setNotice(`Updated “${editor.title}”.`);
       } else {
         await api.createArtifact({
@@ -126,6 +130,7 @@ export function ArtifactsPage() {
     setDeleteBusy(true);
     try {
       await api.deleteArtifact(deleteTarget.id);
+      setSelected((current) => (current?.id === deleteTarget.id ? null : current));
       setNotice(`Deleted “${deleteTarget.title}”.`);
       setDeleteTarget(null);
       load();
@@ -163,7 +168,7 @@ export function ArtifactsPage() {
               <h2>Artifacts</h2>
               <p>
                 Stored in <code>.mythgram/artifacts</code> and registered in <code>artifacts.json</code>. Each artifact
-                keeps its original file in a folder named with its artifact id.
+                keeps its original file in a folder named with its artifact id. Click an artifact to open a full preview.
               </p>
             </div>
             <div className="skills-actions">
@@ -238,15 +243,36 @@ export function ArtifactsPage() {
             <div className="asset-grid">
               {filtered.map((artifact) => (
                 <article className="asset-card" key={artifact.id}>
-                  <ArtifactPreview artifactId={artifact.id} initial={artifact} compact />
+                  <button
+                    type="button"
+                    className="asset-card-preview"
+                    onClick={() => setSelected(artifact)}
+                    title={`Open ${artifact.title}`}
+                    aria-label={`Open ${artifact.title}`}
+                  >
+                    <ArtifactPreview artifactId={artifact.id} initial={artifact} thumbnail />
+                    <span className="asset-card-open-hint" aria-hidden="true">
+                      <Maximize2 size={13} /> Open
+                    </span>
+                  </button>
                   <div className="asset-card-meta">
-                    <div className="asset-card-title" title={artifact.title}>{artifact.title}</div>
-                    <p className="asset-card-desc">{artifact.description}</p>
+                    <button
+                      type="button"
+                      className="asset-card-title"
+                      onClick={() => setSelected(artifact)}
+                      title={artifact.title}
+                    >
+                      {artifact.title}
+                    </button>
+                    <p className="asset-card-desc">{artifact.description || artifact.filename}</p>
                     <div className="asset-card-foot">
                       <span className="asset-badge">{artifact.type}</span>
                       <span className="asset-muted">{formatBytes(artifact.size)}</span>
                       <span className="asset-muted">{new Date(artifact.updatedAt).toLocaleDateString()}</span>
                       <span className="asset-card-actions">
+                        <button className="icon-btn" onClick={() => setSelected(artifact)} title="Open artifact">
+                          <Maximize2 size={14} />
+                        </button>
                         <button className="icon-btn" onClick={() => void copy(artifact)} title="Copy file path">
                           {copied === artifact.id ? <Check size={14} /> : <Copy size={14} />}
                         </button>
@@ -268,6 +294,25 @@ export function ArtifactsPage() {
           )}
         </div>
       </main>
+
+      {selected && (
+        <div
+          className="confirm-overlay artifact-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={selected.title}
+          onClick={() => setSelected(null)}
+        >
+          <div className="artifact-modal" onClick={(event) => event.stopPropagation()}>
+            <ArtifactPreview
+              artifactId={selected.id}
+              initial={selected}
+              full
+              onClose={() => setSelected(null)}
+            />
+          </div>
+        </div>
+      )}
 
       {editor && (
         <div className="confirm-overlay" onClick={() => !editorBusy && setEditor(null)}>

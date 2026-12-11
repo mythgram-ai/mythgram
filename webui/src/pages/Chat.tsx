@@ -46,6 +46,7 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
   const [panelTab, setPanelTab] = useState<PanelTab>("files");
   const [panelSlideFocus, setPanelSlideFocus] = useState<{ id: string; nonce: number } | null>(null);
   const [panelDesignFocus, setPanelDesignFocus] = useState<{ id: string; nonce: number } | null>(null);
+  const [panelArtifactFocus, setPanelArtifactFocus] = useState<{ id: string; nonce: number } | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -165,6 +166,16 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
     }
     setPanelDesignFocus((previous) => ({ id: designId, nonce: (previous?.nonce ?? 0) + 1 }));
     setPanelTab("design");
+    setPanelOpen(true);
+  };
+
+  const openArtifact = (artifactId: string) => {
+    if (embedded) {
+      navigate("/artifacts");
+      return;
+    }
+    setPanelArtifactFocus((previous) => ({ id: artifactId, nonce: (previous?.nonce ?? 0) + 1 }));
+    setPanelTab("artifacts");
     setPanelOpen(true);
   };
 
@@ -406,6 +417,7 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
         onRetry={() => void retry()}
         onOpenSlides={openSlides}
         onOpenDesigns={openDesign}
+        onOpenArtifacts={openArtifact}
       />
 
       {stream?.error && <div className="error-box" style={{ margin: "0 24px 12px" }}>{stream.error}</div>}
@@ -449,6 +461,7 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
             workspace={stream?.workspace ?? settings?.settings.default_workspace ?? ""}
             slideFocus={panelSlideFocus}
             designFocus={panelDesignFocus}
+            artifactFocus={panelArtifactFocus}
           />
         )}
       </div>
