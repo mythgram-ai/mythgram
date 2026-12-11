@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Boxes,
@@ -420,8 +420,11 @@ export function ChatSidePanel({
   sessionAssets = EMPTY_SESSION_ASSETS,
 }: Props) {
   const navigate = useNavigate();
+  const [showingMenu, setShowingMenu] = useState(false);
   const [slidesPresenting, setSlidesPresenting] = useState(false);
   const [artifactsPresenting, setArtifactsPresenting] = useState(false);
+  const wasOpen = useRef(open);
+  const openToContent = useRef(false);
   const presenting =
     (tab === "slides" && slidesPresenting) || (tab === "artifacts" && artifactsPresenting);
   const active = PANEL_TABS.find((value) => value.id === tab) ?? PANEL_TABS[0];
@@ -433,13 +436,36 @@ export function ChatSidePanel({
     }
   }, [open]);
 
+  useEffect(() => {
+    if (!wasOpen.current && open) {
+      const focused = Boolean(slideFocus?.id || artifactFocus?.id || designFocus?.id);
+      setShowingMenu(!focused && !openToContent.current);
+      openToContent.current = false;
+    }
+    wasOpen.current = open;
+  }, [open, slideFocus?.id, artifactFocus?.id, designFocus?.id]);
+
+  useEffect(() => {
+    if (slideFocus?.id || artifactFocus?.id || designFocus?.id) setShowingMenu(false);
+  }, [slideFocus?.nonce, artifactFocus?.nonce, designFocus?.nonce]);
+
   const handleTab = (next: PanelTab) => {
+    if (!open) openToContent.current = true;
+    setShowingMenu(false);
     if (next !== "slides") setSlidesPresenting(false);
     if (next !== "artifacts") setArtifactsPresenting(false);
     onTab(next);
   };
 
   const handleToggle = () => {
+    setShowingMenu(false);
+    setSlidesPresenting(false);
+    setArtifactsPresenting(false);
+    onToggle();
+  };
+
+  const openMenu = () => {
+    setShowingMenu(true);
     setSlidesPresenting(false);
     setArtifactsPresenting(false);
     onToggle();
@@ -448,7 +474,7 @@ export function ChatSidePanel({
   if (!open) {
     return (
       <div className="panel-rail" aria-label="Workspace panel">
-        <button className="rail-btn" data-label="Open panel" aria-label="Open panel" onClick={handleToggle}>
+        <button className="rail-btn" data-label="Open panel" aria-label="Open panel" onClick={openMenu}>
           <ChevronLeft size={18} />
         </button>
         <div className="panel-rail-divider" />
@@ -471,62 +497,85 @@ export function ChatSidePanel({
   }
 
   return (
-    <aside className={`side-panel${presenting ? " presenting" : ""}`} aria-label="Workspace panel">
-      {!presenting && (
-        <div className="side-panel-head">
-          <span className="side-panel-title">{active.label}</span>
-          <button className="icon-btn" onClick={handleToggle} title="Close panel" aria-label="Close panel">
-            <PanelRightClose size={16} />
-          </button>
-        </div>
-      )}
-      {!presenting && (
-        <div className="side-panel-tabs" role="tablist">
-          {PANEL_TABS.map((item) => {
-            const Icon = item.icon;
-            return (
+    <aside
+      className={`side-panel${showingMenu ? " menu" : " full"}${presenting ? " presenting" : ""}`}
+      aria-label="Workspace panel"
+    >
+      {showingMenu ? (
+        <>
+          <div className="side-panel-head">
+            <span className="side-panel-title">Workspace</span>
+            <button className="icon-btn" onClick={handleToggle} title="Close panel" aria-label="Close panel">
+              <PanelRightClose size={16} />
+            </button>
+          </div>
+          <div className="side-panel-menu">
+            {PANEL_TABS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="side-panel-menu-item"
+                  onClick={() => handleTab(item.id)}
+                >
+                  <span className="side-panel-menu-icon" aria-hidden="true">
+                    <Icon size={17} />
+                  </span>
+                  <span>{item.label}</span>
+                  <ChevronLeft size={15} className="side-panel-menu-arrow" />
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <>
+          {!presenting && (
+            <div className="side-panel-head">
               <button
-                key={item.id}
-                role="tab"
-                aria-selected={tab === item.id}
-                className={`side-panel-tab${tab === item.id ? " active" : ""}`}
-                onClick={() => handleTab(item.id)}
-                title={item.label}
+                className="icon-btn side-panel-back"
+                onClick={() => setShowingMenu(true)}
+                title="Back to panel menu"
+                aria-label="Back to panel menu"
               >
-                <Icon size={15} />
-                <span>{item.label}</span>
+                <ChevronLeft size={16} />
               </button>
-            );
-          })}
-        </div>
+              <span className="side-panel-title">{active.label}</span>
+              <button className="icon-btn" onClick={handleToggle} title="Close panel" aria-label="Close panel">
+                <PanelRightClose size={16} />
+              </button>
+            </div>
+          )}
+          <div className={`side-panel-body${presenting ? " presenting" : ""}`}>
+            {tab === "files" && <FileBrowser root={workspace} />}
+            {tab === "terminal" && <TerminalView cwd={workspace} />}
+            {tab === "artifacts" && (
+              <ArtifactsPanel
+                onOpenPage={() => navigate("/artifacts")}
+                onFocusChange={setArtifactsPresenting}
+                focus={artifactFocus}
+                sessionArtifactIds={sessionAssets.artifactIds}
+              />
+            )}
+            {tab === "slides" && (
+              <SlidesPanel
+                onOpenPage={() => navigate("/slides")}
+                focus={slideFocus}
+                onFocusChange={setSlidesPresenting}
+                sessionProjectIds={sessionAssets.slideProjectIds}
+              />
+            )}
+            {tab === "design" && (
+              <DesignPanel
+                onOpenPage={() => navigate("/designs")}
+                focus={designFocus}
+                sessionDesignIds={sessionAssets.designIds}
+              />
+            )}
+          </div>
+        </>
       )}
-      <div className={`side-panel-body${presenting ? " presenting" : ""}`}>
-        {tab === "files" && <FileBrowser root={workspace} />}
-        {tab === "terminal" && <TerminalView cwd={workspace} />}
-        {tab === "artifacts" && (
-          <ArtifactsPanel
-            onOpenPage={() => navigate("/artifacts")}
-            onFocusChange={setArtifactsPresenting}
-            focus={artifactFocus}
-            sessionArtifactIds={sessionAssets.artifactIds}
-          />
-        )}
-        {tab === "slides" && (
-          <SlidesPanel
-            onOpenPage={() => navigate("/slides")}
-            focus={slideFocus}
-            onFocusChange={setSlidesPresenting}
-            sessionProjectIds={sessionAssets.slideProjectIds}
-          />
-        )}
-        {tab === "design" && (
-          <DesignPanel
-            onOpenPage={() => navigate("/designs")}
-            focus={designFocus}
-            sessionDesignIds={sessionAssets.designIds}
-          />
-        )}
-      </div>
     </aside>
   );
 }

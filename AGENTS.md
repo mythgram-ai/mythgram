@@ -568,21 +568,26 @@ Models, metadata, settings UI and streaming all derive from the definition.
 
 * A 52px right rail mirrors the left app rail and stays visible when the panel is closed. Its buttons
   open the panel on Files, Terminal, Artifacts, Slides or Design; the header button toggles it.
+* Opening the panel from the header toggle or the rail chevron shows a narrow **Workspace** menu with
+  the five options vertically centered in the sidebar. Choosing one opens the full-width panel with
+  no tab bar and a back button that returns to the menu. Clicking a tab directly from the closed rail,
+  or an asset card from chat, opens that tab's full panel immediately. The old horizontal tab strip is
+  gone.
 * **Files** browses the session workspace through `/api/workspace/*` with a text file viewer.
 * **Terminal** mounts xterm.js against `/api/terminal`; the backend prefers `node-pty` and falls back to
   `script` (real PTY on Linux/macOS) or PowerShell, so colours and interactive programs work.
 * **Artifacts** lists stored assets as type-icon cards. Opening one enters the same focused mode as
-  Slides: panel head and tab bar are hidden, the panel widens, and only the artifact viewer remains
-  with a **Back** button (Escape also returns). `show_artifact_to_user` cards use `panelArtifactFocus`
-  to open the same focused view directly from chat. The list starts with an **In this chat** section
-  (artifact IDs parsed from this session's `save_artifacts` tool output by `lib/sessionAssets.ts`)
-  followed by **All artifacts**; search filters both sections. Rendering is type-aware and fills the
-  panel: Markdown, docs, text, code and pretty-printed JSON use the full-height scroll body; CSV
-  becomes a real table; HTML fills an iframe; `design` renders in a responsive design canvas
-  (desktop/tablet/mobile/custom); `slides` renders in a 16:9 stage scaled from 1280×720. A Raw toggle
-  and download stay available.
+  Slides: the panel head is hidden, the panel widens, and only the artifact viewer remains with a
+  **Back** button (Escape also returns) that goes back to the artifact list. `show_artifact_to_user`
+  cards use `panelArtifactFocus` to open the same focused view directly from chat. The list starts
+  with an **In this chat** section (artifact IDs parsed from this session's `save_artifacts` tool
+  output by `lib/sessionAssets.ts`) followed by **All artifacts**; search filters both sections.
+  Rendering is type-aware and fills the panel: Markdown, docs, text, code and pretty-printed JSON use
+  the full-height scroll body; CSV becomes a real table; HTML fills an iframe; `design` renders in a
+  responsive design canvas (desktop/tablet/mobile/custom); `slides` renders in a 16:9 stage scaled
+  from 1280×720. A Raw toggle and download stay available.
 * **Slides** lists only projects created in the current chat (IDs from `organize_slides` output) as
-  block rows with a search field; opening one hides the panel chrome and shows only the slide viewer.
+  block rows with a search field; opening one hides the panel head and shows only the slide viewer.
   **Design** shows only designs created in the current chat (IDs from `present_design` output) on a
   frameless canvas; a `designFocus` from chat may temporarily add a design created elsewhere so its
   **Open** card still works. Unselected designs have a click-to-select overlay; selecting one makes
