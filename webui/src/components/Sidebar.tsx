@@ -2,7 +2,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { SessionSummary, SettingsResponse } from "../lib/types.ts";
 import { api } from "../lib/api.ts";
-import { useResizable } from "../lib/useResizable.ts";
+import { useResizable, SIDEBAR_WIDTH_DEFAULTS, SIDEBAR_WIDTH_KEYS } from "../lib/useResizable.ts";
 import { ChatMenu } from "./ChatMenu.tsx";
 import { Archive, Boxes, Ellipsis, House, MessageSquare, Palette, PanelLeft, Pin, Plus, Presentation, Settings, Sparkles, X } from "lucide-react";
 import { Logo } from "./Logo.tsx";
@@ -36,8 +36,8 @@ export function Sidebar({ sessions, settings, open, onOpenChange, onNewChat, onO
   const [chatMenu, setChatMenu] = useState<{ session: SessionSummary; top: number; left: number } | null>(null);
   const [, setNow] = useState(Date.now());
   const { width: railWidth, resizing, handleProps: resizeHandleProps } = useResizable({
-    storageKey: "mythgram.sidebar.width",
-    defaultWidth: 284,
+    storageKey: SIDEBAR_WIDTH_KEYS.global,
+    defaultWidth: SIDEBAR_WIDTH_DEFAULTS.global,
     minWidth: 220,
     maxWidth: 520,
     edge: "left",

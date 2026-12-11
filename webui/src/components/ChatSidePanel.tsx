@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useResizable } from "../lib/useResizable.ts";
+import { useResizable, SIDEBAR_WIDTH_DEFAULTS, SIDEBAR_WIDTH_KEYS } from "../lib/useResizable.ts";
 import {
   Boxes,
   ChevronLeft,
@@ -430,16 +430,16 @@ export function ChatSidePanel({
     (tab === "slides" && slidesPresenting) || (tab === "artifacts" && artifactsPresenting);
   const active = PANEL_TABS.find((value) => value.id === tab) ?? PANEL_TABS[0];
   const menuResize = useResizable({
-    storageKey: "mythgram.panel.menu.width",
-    defaultWidth: 320,
+    storageKey: SIDEBAR_WIDTH_KEYS.panelMenu,
+    defaultWidth: SIDEBAR_WIDTH_DEFAULTS.panelMenu,
     minWidth: 260,
     maxWidth: 520,
     edge: "right",
     label: "Resize panel",
   });
   const fullResize = useResizable({
-    storageKey: "mythgram.panel.full.width",
-    defaultWidth: 720,
+    storageKey: SIDEBAR_WIDTH_KEYS.panelFull,
+    defaultWidth: SIDEBAR_WIDTH_DEFAULTS.panelFull,
     minWidth: 360,
     maxWidth: 1100,
     edge: "right",

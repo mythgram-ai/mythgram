@@ -13,6 +13,7 @@ import {
   Layers,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -21,6 +22,12 @@ import {
 } from "lucide-react";
 import { WorkspacePicker } from "../components/WorkspacePicker.tsx";
 import { ProviderLink, providerDomain } from "../components/ProviderLogo.tsx";
+import {
+  readSidebarWidth,
+  resetSidebarWidths,
+  SIDEBAR_WIDTH_DEFAULTS,
+  SIDEBAR_WIDTH_KEYS,
+} from "../lib/useResizable.ts";
 
 interface Props {
   onChanged: () => void;
@@ -594,6 +601,32 @@ export function SettingsPage({ onChanged }: Props) {
   const [importError, setImportError] = useState<string | null>(null);
   const [imported, setImported] = useState<{ id: string; title: string } | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
+  const [sidebarWidths, setSidebarWidths] = useState(() => ({
+    global: readSidebarWidth(SIDEBAR_WIDTH_KEYS.global, SIDEBAR_WIDTH_DEFAULTS.global),
+    panelMenu: readSidebarWidth(SIDEBAR_WIDTH_KEYS.panelMenu, SIDEBAR_WIDTH_DEFAULTS.panelMenu),
+    panelFull: readSidebarWidth(SIDEBAR_WIDTH_KEYS.panelFull, SIDEBAR_WIDTH_DEFAULTS.panelFull),
+  }));
+  const [sidebarNotice, setSidebarNotice] = useState<string | null>(null);
+
+  const refreshSidebarWidths = () => {
+    setSidebarWidths({
+      global: readSidebarWidth(SIDEBAR_WIDTH_KEYS.global, SIDEBAR_WIDTH_DEFAULTS.global),
+      panelMenu: readSidebarWidth(SIDEBAR_WIDTH_KEYS.panelMenu, SIDEBAR_WIDTH_DEFAULTS.panelMenu),
+      panelFull: readSidebarWidth(SIDEBAR_WIDTH_KEYS.panelFull, SIDEBAR_WIDTH_DEFAULTS.panelFull),
+    });
+  };
+
+  const resetSidebar = (keys: readonly string[], label: string) => {
+    resetSidebarWidths(keys);
+    refreshSidebarWidths();
+    setSidebarNotice(`${label} reset to the default size.`);
+  };
+
+  useEffect(() => {
+    if (!sidebarNotice) return;
+    const timer = setTimeout(() => setSidebarNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [sidebarNotice]);
 
   const reload = async () => {
     const [providersRes, settingsRes] = await Promise.all([api.providers(), api.settings()]);
@@ -944,6 +977,69 @@ export function SettingsPage({ onChanged }: Props) {
                     <label>Default workspace</label>
                     <input readOnly value={settings?.default_workspace ?? ""} placeholder="No workspace selected" />
                   </div>
+                </div>
+              </section>
+
+              <section className="settings-card">
+                <div className="settings-card-head">
+                  <div>
+                    <h3>Sidebar size</h3>
+                    <p>Reset the drag-to-resize widths of the chat history sidebar and the chat panel.</p>
+                  </div>
+                  <button
+                    className="btn"
+                    onClick={() => resetSidebar(Object.values(SIDEBAR_WIDTH_KEYS), "All sidebar sizes")}
+                  >
+                    <RotateCcw size={14} /> Reset all
+                  </button>
+                </div>
+                <div className="settings-card-body">
+                  <div className="settings-reset-list">
+                    <div className="settings-reset-row">
+                      <div>
+                        <strong>Global sidebar</strong>
+                        <span>
+                          Current {sidebarWidths.global}px · default {SIDEBAR_WIDTH_DEFAULTS.global}px
+                        </span>
+                      </div>
+                      <button className="btn" onClick={() => resetSidebar([SIDEBAR_WIDTH_KEYS.global], "Global sidebar")}>
+                        Reset
+                      </button>
+                    </div>
+                    <div className="settings-reset-row">
+                      <div>
+                        <strong>Chat panel menu</strong>
+                        <span>
+                          Current {sidebarWidths.panelMenu}px · default {SIDEBAR_WIDTH_DEFAULTS.panelMenu}px
+                        </span>
+                      </div>
+                      <button
+                        className="btn"
+                        onClick={() => resetSidebar([SIDEBAR_WIDTH_KEYS.panelMenu], "Chat panel menu")}
+                      >
+                        Reset
+                      </button>
+                    </div>
+                    <div className="settings-reset-row">
+                      <div>
+                        <strong>Chat panel full view</strong>
+                        <span>
+                          Current {sidebarWidths.panelFull}px · default {SIDEBAR_WIDTH_DEFAULTS.panelFull}px
+                        </span>
+                      </div>
+                      <button
+                        className="btn"
+                        onClick={() => resetSidebar([SIDEBAR_WIDTH_KEYS.panelFull], "Chat panel full view")}
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  </div>
+                  {sidebarNotice && (
+                    <div className="hint settings-reset-notice">
+                      <Check size={13} /> {sidebarNotice}
+                    </div>
+                  )}
                 </div>
               </section>
             </>

@@ -721,8 +721,11 @@ service, initials fallback); the logo is a link to the provider website. Cards a
 per-provider reasoning. Custom providers also expose an "Add model manually" form (model id, context
 limit, output limit, vision) and a trash button on manual rows.
 Preferences handles the active model, default reasoning effort (`default` | `high` | `low` | `medium` |
-`max` + custom), and workspace. Data imports a downloaded JSON chat backup as a new chat and links to
-it. About shows datadir/workspace/platform/provider counts.
+`max` + custom), workspace, and sidebar-size resets. The **Sidebar size** card shows the current and
+default widths and can reset the global sidebar, the chat panel menu, the chat panel full view, or all
+three. Reset clears the matching `localStorage` keys and dispatches `mythgram:sidebar-widths-reset`, so
+mounted resize handles snap back immediately without a reload. Data imports a downloaded JSON chat
+backup as a new chat and links to it. About shows datadir/workspace/platform/provider counts.
 `settings-main > * { max-width: 980px; margin-inline: auto; }` keeps the page readable and centered on
 wide screens.
 

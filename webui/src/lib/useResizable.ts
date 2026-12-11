@@ -10,6 +10,20 @@ import {
 
 type Edge = "left" | "right";
 
+export const SIDEBAR_WIDTH_KEYS = {
+  global: "mythgram.sidebar.width",
+  panelMenu: "mythgram.panel.menu.width",
+  panelFull: "mythgram.panel.full.width",
+} as const;
+
+export const SIDEBAR_WIDTH_DEFAULTS = {
+  global: 284,
+  panelMenu: 320,
+  panelFull: 720,
+} as const;
+
+export const SIDEBAR_WIDTHS_RESET_EVENT = "mythgram:sidebar-widths-reset";
+
 interface Options {
   storageKey: string;
   defaultWidth: number;
@@ -31,6 +45,21 @@ function storedWidth(key: string, fallback: number): number {
   } catch {
     return fallback;
   }
+}
+
+export function readSidebarWidth(key: string, fallback: number): number {
+  return storedWidth(key, fallback);
+}
+
+export function resetSidebarWidths(keys: readonly string[] = Object.values(SIDEBAR_WIDTH_KEYS)): void {
+  for (const key of keys) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Storage can be unavailable in private browsing.
+    }
+  }
+  window.dispatchEvent(new CustomEvent(SIDEBAR_WIDTHS_RESET_EVENT, { detail: { keys } }));
 }
 
 function appScale(): number {
@@ -60,6 +89,16 @@ export function useResizable({ storageKey, defaultWidth, minWidth, maxWidth, edg
     },
     [maxWidth, minWidth],
   );
+
+  useEffect(() => {
+    const onReset = (event: Event) => {
+      const detail = (event as CustomEvent<{ keys?: readonly string[] }>).detail;
+      if (detail?.keys && !detail.keys.includes(storageKey)) return;
+      apply(defaultWidth);
+    };
+    window.addEventListener(SIDEBAR_WIDTHS_RESET_EVENT, onReset);
+    return () => window.removeEventListener(SIDEBAR_WIDTHS_RESET_EVENT, onReset);
+  }, [apply, defaultWidth, storageKey]);
 
   const persist = useCallback(
     (next: number) => {
