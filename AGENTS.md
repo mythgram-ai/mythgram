@@ -202,6 +202,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── clipboard.ts   ← copy helper with a `document.execCommand` fallback
         │   ├── device.ts      ← coarse-pointer / mobile user-agent detection for input behavior
         │   ├── drafts.ts      ← localStorage-backed Home/chat prompt drafts
+        │   ├── useResizable.ts ← pointer/touch/keyboard sidebar resize with persisted widths
         │   ├── exportChat.ts  ← Markdown/HTML/JSON builders, downloads and print
         │   ├── slidesExport.ts ← html2canvas slide capture + JSZip/pptxgenjs export
         │   ├── links.ts       ← repository and new-issue URLs
@@ -573,6 +574,12 @@ Models, metadata, settings UI and streaming all derive from the definition.
   no tab bar and a back button that returns to the menu. Clicking a tab directly from the closed rail,
   or an asset card from chat, opens that tab's full panel immediately. The old horizontal tab strip is
   gone.
+* Both the left chat-history sidebar and the right panel are resizable. Each has a full-height
+  `.resize-handle` on the edge next to the chat: drag with a mouse, pen or touch, use the arrow keys
+  when the handle is focused, or double-click to reset. Widths are persisted in `localStorage`
+  (`mythgram.sidebar.width`, `mythgram.panel.menu.width`, `mythgram.panel.full.width`). The menu and
+  full-panel widths are independent. On mobile the right panel is `position: fixed` so its handle
+  remains reachable even when the left sidebar is open.
 * **Files** browses the session workspace through `/api/workspace/*` with a text file viewer.
 * **Terminal** mounts xterm.js against `/api/terminal`; the backend prefers `node-pty` and falls back to
   `script` (real PTY on Linux/macOS) or PowerShell, so colours and interactive programs work.
@@ -730,9 +737,9 @@ primary button `#ededed`, muted text `#a1a1a1`, faint text `#808080`. Type is Ge
 `index.html`, with system fallbacks). **No gradients, no glow, no neon** except the Working status
 indicator, the user-prompt truncation fade, and the composer abort button's pastel mesh pebble. Subtle
 borders, tight radii, small type. The shell is a 52px icon rail; clicking empty rail space or the
-bottom sidebar button expands a 284px chat-history sidebar (`Sidebar.tsx`), collapsed again from its
-footer or the `×`. The workspace and model pickers are centered overlays (`.picker-overlay` /
-`.picker-shell`).
+bottom sidebar button expands a chat-history sidebar (`Sidebar.tsx`, default 284px, resizable
+220–520px via its right-edge handle, collapsed again from its footer or the `×`). The workspace and
+model pickers are centered overlays (`.picker-overlay` / `.picker-shell`).
 
 `--ui-scale` scales the whole `.app` with CSS `zoom`: `1` below 1280px, then `1.08` / `1.14` / `1.18`
 at 1280 / 1600 / 1920, and `1.3` at 2560. Keep `.app` at `width/height: 100%` — `zoom` already divides

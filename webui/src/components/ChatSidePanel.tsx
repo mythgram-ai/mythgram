@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useResizable } from "../lib/useResizable.ts";
 import {
   Boxes,
   ChevronLeft,
@@ -428,6 +429,23 @@ export function ChatSidePanel({
   const presenting =
     (tab === "slides" && slidesPresenting) || (tab === "artifacts" && artifactsPresenting);
   const active = PANEL_TABS.find((value) => value.id === tab) ?? PANEL_TABS[0];
+  const menuResize = useResizable({
+    storageKey: "mythgram.panel.menu.width",
+    defaultWidth: 320,
+    minWidth: 260,
+    maxWidth: 520,
+    edge: "right",
+    label: "Resize panel",
+  });
+  const fullResize = useResizable({
+    storageKey: "mythgram.panel.full.width",
+    defaultWidth: 720,
+    minWidth: 360,
+    maxWidth: 1100,
+    edge: "right",
+    label: "Resize panel",
+  });
+  const panelResize = showingMenu ? menuResize : fullResize;
 
   useEffect(() => {
     if (!open) {
@@ -498,9 +516,11 @@ export function ChatSidePanel({
 
   return (
     <aside
-      className={`side-panel${showingMenu ? " menu" : " full"}${presenting ? " presenting" : ""}`}
+      className={`side-panel${showingMenu ? " menu" : " full"}${presenting ? " presenting" : ""}${panelResize.resizing ? " resizing" : ""}`}
       aria-label="Workspace panel"
+      style={{ width: panelResize.width, minWidth: 0 }}
     >
+      <div className="resize-handle left" {...panelResize.handleProps} />
       {showingMenu ? (
         <>
           <div className="side-panel-head">
