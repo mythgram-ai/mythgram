@@ -205,6 +205,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── exportChat.ts  ← Markdown/HTML/JSON builders, downloads and print
         │   ├── slidesExport.ts ← html2canvas slide capture + JSZip/pptxgenjs export
         │   ├── links.ts       ← repository and new-issue URLs
+        │   ├── sessionAssets.ts ← asset IDs created by this chat, parsed from tool output
         │   ├── stream.ts      ← SessionStream: snapshot + SSE, rAF batching, dedupe by seq
         │   ├── ws.ts          ← global WebSocket subscription with reconnect
         │   ├── markdown.ts    ← marked + GFM + DOMPurify + highlight.js renderer
@@ -573,18 +574,24 @@ Models, metadata, settings UI and streaming all derive from the definition.
 * **Artifacts** lists stored assets as type-icon cards. Opening one enters the same focused mode as
   Slides: panel head and tab bar are hidden, the panel widens, and only the artifact viewer remains
   with a **Back** button (Escape also returns). `show_artifact_to_user` cards use `panelArtifactFocus`
-  to open the same focused view directly from chat. Rendering is type-aware and fills the panel: Markdown,
-  docs, text, code and pretty-printed JSON use the full-height scroll body; CSV becomes a real table;
-  HTML fills an iframe; `design` renders in a responsive design canvas (desktop/tablet/mobile/custom);
-  `slides` renders in a 16:9 stage scaled from 1280×720. A Raw toggle and download stay available.
-* **Slides** lists projects; opening one hides the panel chrome and shows only the slide viewer.
-  **Design** opens a frameless canvas containing every saved design. Unselected designs have a
-  click-to-select overlay; selecting one makes its iframe interactive (clicks, forms and scrolling
-  work) and reveals a floating toolbar above the design with desktop/tablet/mobile/custom viewports,
-  download, open-in-new-tab and close. The design backdrop is transparent, so mobile/tablet previews
-  do not sit on a black rectangle. Drag the empty canvas (or enable the hand tool) to pan, use the
-  zoom buttons or wheel/pinch to zoom, and `Fit` to show every design. Asset stores publish `assets`
-  events on `/api/ws`, so panels refresh after agent tool calls.
+  to open the same focused view directly from chat. The list starts with an **In this chat** section
+  (artifact IDs parsed from this session's `save_artifacts` tool output by `lib/sessionAssets.ts`)
+  followed by **All artifacts**; search filters both sections. Rendering is type-aware and fills the
+  panel: Markdown, docs, text, code and pretty-printed JSON use the full-height scroll body; CSV
+  becomes a real table; HTML fills an iframe; `design` renders in a responsive design canvas
+  (desktop/tablet/mobile/custom); `slides` renders in a 16:9 stage scaled from 1280×720. A Raw toggle
+  and download stay available.
+* **Slides** lists only projects created in the current chat (IDs from `organize_slides` output) as
+  block rows with a search field; opening one hides the panel chrome and shows only the slide viewer.
+  **Design** shows only designs created in the current chat (IDs from `present_design` output) on a
+  frameless canvas; a `designFocus` from chat may temporarily add a design created elsewhere so its
+  **Open** card still works. Unselected designs have a click-to-select overlay; selecting one makes
+  its iframe interactive (clicks, forms and scrolling work) and reveals a floating toolbar above the
+  design with desktop/tablet/mobile/custom viewports, download, open-in-new-tab and close. The design
+  backdrop is transparent, so mobile/tablet previews do not sit on a black rectangle. Drag the empty
+  canvas (or enable the hand tool) to pan, use the zoom buttons or wheel/pinch to zoom, and `Fit` to
+  show every design. Asset stores publish `assets` events on `/api/ws`, so panels refresh after agent
+  tool calls.
 * Slide iframes are fixed at 1280×720 and CSS-scaled to the available width, so a deck is never cropped
   in the narrow side panel or on the full slides page.
 * At ≤900px the panel overlays the chat instead of shrinking it.

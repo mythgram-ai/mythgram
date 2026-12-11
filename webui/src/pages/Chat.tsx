@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Maximize2, PanelRight } from "lucide-react";
 import { api } from "../lib/api.ts";
@@ -7,6 +7,7 @@ import { chatDraftKey, clearDraft, usePersistentDraft } from "../lib/drafts.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { NEW_ISSUE_URL } from "../lib/links.ts";
 import { downloadChatJson, downloadHtml, downloadMarkdown, printConversation } from "../lib/exportChat.ts";
+import { sessionAssetIds } from "../lib/sessionAssets.ts";
 import type { Attachment, SettingsResponse } from "../lib/types.ts";
 import { ChatActionsMenu } from "../components/ChatActionsMenu.tsx";
 import { ChatDetailsDialog } from "../components/ChatDetailsDialog.tsx";
@@ -101,6 +102,7 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
 
   const busy = stream?.status === "running";
   const messages = stream?.messages ?? [];
+  const sessionAssets = useMemo(() => sessionAssetIds(messages), [messages]);
   const streamingId = busy ? [...messages].reverse().find((m) => m.role === "assistant" && !m.done)?.id ?? null : null;
   const toolCallCount = messages.reduce((count, message) => count + (message.toolCalls?.length ?? 0), 0);
   const archived = Boolean(stream?.archived);
@@ -462,6 +464,7 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
             slideFocus={panelSlideFocus}
             designFocus={panelDesignFocus}
             artifactFocus={panelArtifactFocus}
+            sessionAssets={sessionAssets}
           />
         )}
       </div>

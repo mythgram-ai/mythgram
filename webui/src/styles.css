@@ -6190,6 +6190,45 @@ button.chip:hover {
   flex-direction: column;
   gap: 5px;
   min-height: 0;
+  flex: none;
+}
+
+.asset-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  flex: none;
+}
+
+.asset-section + .asset-section {
+  margin-top: 4px;
+}
+
+.asset-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.asset-section-empty {
+  padding: 9px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.slide-panel-item .artifact-item-desc {
+  -webkit-line-clamp: 1;
 }
 
 .artifact-item {
