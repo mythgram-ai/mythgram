@@ -147,7 +147,6 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 │   │   ├── index.ts           ← Express bootstrap, middleware, static UI, WS, graceful shutdown
 │   │   ├── sse.ts             ← per-session SSE with replay (?after= / Last-Event-ID) + `reset`
 │   │   ├── fsutil.ts          ← directory listing / path validation helpers
-│   │   ├── terminal.ts        ← `/api/terminal` PTY WebSocket (node-pty when available, `script` fallback)
 │   │   └── routes/{sessions,providers,models,settings,fs,uploads,skills,artifacts,slides,designs,workspace}.ts
 │   ├── util/
 │   │   ├── ids.ts             ← newId() (crypto, no modulo bias), 30-char session ids
@@ -182,13 +181,12 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── SearchDialog.tsx ← in-chat/all-chats search with message focus
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
         │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop/add-to-queue
-        │   ├── ChatSidePanel.tsx ← right rail + panel: Files, Terminal, Artifacts, Slides, Design
+        │   ├── ChatSidePanel.tsx ← right rail + panel: Files, Artifacts, Slides, Design
         │   ├── ArtifactPreview.tsx ← type-aware artifact viewer; `thumbnail` cards, `full` panel/modal modes (markdown/docs/text/code/JSON/CSV/HTML/design/slides) with raw toggle
         │   ├── SlideViewer.tsx ← slide navigation + download dialog (PNG/JPG/PPTX zip)
         │   ├── DesignPreview.tsx ← fixed-viewport design iframe, desktop/tablet/mobile/custom preview
         │   ├── DesignCanvas.tsx ← pannable/zoomable design canvas for the chat side panel
         │   ├── FileBrowser.tsx ← workspace tree with text file viewer
-        │   ├── TerminalView.tsx ← xterm.js terminal over `/api/terminal`
         │   ├── StopPebble.tsx ← animated pastel mesh pebble behind the composer stop button
         │   ├── QueuedPrompts.tsx ← pending prompt list above the chat composer with remove actions
         │   ├── ModelPicker.tsx ← current provider's model list with search + switch
@@ -247,7 +245,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 * `GET /api/health` → `{ok, app, sqlite, driver, datadir, uptime}` — the SQLite version is logged at boot.
 * Routers mounted under `/api/{sessions,providers,models,settings,fs,uploads,skills,artifacts,slides,designs,workspace}`.
 * Serves `webui/dist` when present, with an SPA fallback for non-`/api` GETs.
-* A single `upgrade` handler routes `/api/ws` to the global chat socket and `/api/terminal` to the PTY socket.
+* A single `upgrade` handler routes `/api/ws` to the global chat socket.
   `/api/ws` sends the full `sessions` list on connect, then relays `globalBus` events (including `assets`).
 * Error middleware returns `{error}` with 500 (logs if headers were already sent).
 * On boot: seeds `default_workspace` / `reasoning_effort`, marks sessions left `running` by a crash as
@@ -513,7 +511,6 @@ Models, metadata, settings UI and streaming all derive from the definition.
 | `GET` | `/api/workspace/list?root=&path=` | workspace tree listing |
 | `GET` | `/api/workspace/file?root=&path=` | text file preview (2 MB guard) |
 | `GET` | `/api/workspace/download?root=&path=` | file download |
-| `WS` | `/api/terminal?cwd=&cols=&rows=` | PTY session (input/resize/output/exit frames) |
 | `WS` | `/api/ws` | global events (`sessions`, `session_status`, `title`, `session_created`, `session_deleted`, `assets`) |
 | `GET` | `/api/health` | version / driver / datadir / uptime |
 
@@ -568,9 +565,9 @@ Models, metadata, settings UI and streaming all derive from the definition.
 ### Chat side panel (`ChatSidePanel.tsx`)
 
 * A 52px right rail mirrors the left app rail and stays visible when the panel is closed. Its buttons
-  open the panel on Files, Terminal, Artifacts, Slides or Design; the header button toggles it.
+  open the panel on Files, Artifacts, Slides or Design; the header button toggles it.
 * Opening the panel from the header toggle or the rail chevron shows a narrow **Workspace** menu with
-  the five options vertically centered in the sidebar. Choosing one opens the full-width panel with
+  the four options vertically centered in the sidebar. Choosing one opens the full-width panel with
   no tab bar and a back button that returns to the menu. Clicking a tab directly from the closed rail,
   or an asset card from chat, opens that tab's full panel immediately. The old horizontal tab strip is
   gone.
@@ -584,8 +581,6 @@ Models, metadata, settings UI and streaming all derive from the definition.
   stored key, so the original responsive defaults return. On mobile the right panel is
   `position: fixed` so its handle remains reachable even when the left sidebar is open.
 * **Files** browses the session workspace through `/api/workspace/*` with a text file viewer.
-* **Terminal** mounts xterm.js against `/api/terminal`; the backend prefers `node-pty` and falls back to
-  `script` (real PTY on Linux/macOS) or PowerShell, so colours and interactive programs work.
 * **Artifacts** lists stored assets as type-icon cards. Opening one enters the same focused mode as
   Slides: the panel head is hidden, the panel keeps the full-panel width, and only the artifact viewer
   remains with a **Back** button (Escape also returns) that goes back to the artifact list. `show_artifact_to_user`

@@ -7438,26 +7438,6 @@ button.chip:hover {
   font-size: 11px;
 }
 
-/* terminal */
-
-.terminal-host {
-  flex: 1;
-  min-height: 0;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #000;
-  overflow: hidden;
-}
-
-.terminal-host .xterm {
-  height: 100%;
-}
-
-.terminal-host .xterm-viewport {
-  background: transparent !important;
-}
-
 /* workspace files */
 
 .file-browser {

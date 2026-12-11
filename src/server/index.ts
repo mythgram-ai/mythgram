@@ -1,5 +1,5 @@
 import express from "express";
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
@@ -20,7 +20,6 @@ import { artifactsRouter } from "./routes/artifacts.ts";
 import { slidesRouter } from "./routes/slides.ts";
 import { designsRouter } from "./routes/designs.ts";
 import { workspaceRouter } from "./routes/workspace.ts";
-import { handleTerminalUpgrade, isSameOriginRequest } from "./terminal.ts";
 import { ensureSkillsStore } from "../skills/index.ts";
 import { ensureArtifactsStore } from "../artifacts/index.ts";
 import { ensureSlidesStore } from "../slides/index.ts";
@@ -29,6 +28,32 @@ import { createLogger } from "../util/logger.ts";
 
 const log = createLogger("server");
 const PORT = Number(process.env.PORT ?? 1000);
+
+function isLocalHostname(name: string): boolean {
+  return name === "localhost" || name === "127.0.0.1" || name === "::1";
+}
+
+/**
+ * Reject cross-origin WebSocket upgrades. Browsers always send Origin; CLI clients usually do not.
+ * Without this a malicious page could open a socket to the local backend.
+ */
+function isSameOriginRequest(req: IncomingMessage): boolean {
+  const fetchSite = String(req.headers["sec-fetch-site"] ?? "").toLowerCase();
+  if (fetchSite === "cross-site") return false;
+  if (fetchSite === "same-origin" || fetchSite === "same-site" || fetchSite === "none") return true;
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  const host = req.headers.host;
+  if (!host) return false;
+  try {
+    const originUrl = new URL(origin);
+    if (originUrl.host === host) return true;
+    const hostUrl = new URL(`http://${host}`);
+    return isLocalHostname(originUrl.hostname) && isLocalHostname(hostUrl.hostname);
+  } catch {
+    return false;
+  }
+}
 
 async function main() {
   ensureDatadir();
@@ -118,7 +143,7 @@ async function main() {
       wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
       return;
     }
-    if (!handleTerminalUpgrade(req, socket, head)) socket.destroy();
+    socket.destroy();
   });
 
   wss.on("connection", (ws) => {

@@ -11,7 +11,6 @@ import {
   Presentation,
   RefreshCw,
   Search,
-  SquareTerminal,
   X,
 } from "lucide-react";
 import { api } from "../lib/api.ts";
@@ -22,13 +21,11 @@ import { ArtifactPreview, ArtifactTypeIcon } from "./ArtifactPreview.tsx";
 import { DesignCanvas } from "./DesignCanvas.tsx";
 import { FileBrowser } from "./FileBrowser.tsx";
 import { SlideViewer } from "./SlideViewer.tsx";
-import { TerminalView } from "./TerminalView.tsx";
 
-export type PanelTab = "files" | "terminal" | "artifacts" | "slides" | "design";
+export type PanelTab = "files" | "artifacts" | "slides" | "design";
 
 export const PANEL_TABS: { id: PanelTab; label: string; icon: typeof FolderTree }[] = [
   { id: "files", label: "Files", icon: FolderTree },
-  { id: "terminal", label: "Terminal", icon: SquareTerminal },
   { id: "artifacts", label: "Artifacts", icon: Boxes },
   { id: "slides", label: "Slides", icon: Presentation },
   { id: "design", label: "Design", icon: Palette },
@@ -569,7 +566,6 @@ export function ChatSidePanel({
           )}
           <div className={`side-panel-body${presenting ? " presenting" : ""}`}>
             {tab === "files" && <FileBrowser root={workspace} />}
-            {tab === "terminal" && <TerminalView cwd={workspace} />}
             {tab === "artifacts" && (
               <ArtifactsPanel
                 onOpenPage={() => navigate("/artifacts")}
