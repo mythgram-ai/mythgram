@@ -6087,6 +6087,15 @@ button.chip:hover {
   overflow: hidden;
 }
 
+.side-panel.presenting {
+  width: min(820px, 70vw);
+  min-width: 400px;
+}
+
+.side-panel-body.presenting {
+  padding: 12px;
+}
+
 .panel-stack {
   flex: 1;
   min-height: 0;
@@ -6161,6 +6170,83 @@ button.chip:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
+}
+
+/* artifact panel */
+
+.artifact-panel {
+  gap: 8px;
+}
+
+.artifact-count {
+  flex: none;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.artifact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+}
+
+.artifact-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  text-align: left;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.artifact-item:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+
+.artifact-item-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.artifact-item-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.artifact-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.artifact-item-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 /* asset preview shell */
@@ -6251,6 +6337,54 @@ button.chip:hover {
   position: relative;
   min-height: 0;
   background: #050505;
+}
+
+.asset-preview.full {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.asset-preview-body.full {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+.asset-raw.wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.artifact-design-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  padding: 10px;
+}
+
+.artifact-design-frame {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0a0a0a;
+}
+
+.artifact-slide-view {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 0;
+  padding: 10px;
+}
+
+.artifact-slide-view .slide-stage {
+  max-height: 100%;
 }
 
 .asset-frame {
@@ -6502,6 +6636,7 @@ button.chip:hover {
   height: 100%;
   border: 0;
   background: #fff;
+  pointer-events: none;
 }
 
 .design-card-preview iframe {
@@ -6537,6 +6672,12 @@ button.chip:hover {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+}
+
+.slide-viewer.presenting {
+  flex: 1;
+  min-height: 0;
+  justify-content: center;
 }
 
 .slide-viewer-head,
@@ -6915,6 +7056,11 @@ button.chip:hover {
   width: min(1120px, 96vw);
 }
 
+.slide-present-dialog {
+  width: min(1180px, 96vw);
+  max-height: 94vh;
+}
+
 .asset-dialog-head {
   display: flex;
   align-items: flex-start;
@@ -7206,6 +7352,11 @@ button.chip:hover {
     z-index: 30;
     width: min(94vw, 440px);
     box-shadow: -24px 0 60px rgba(0, 0, 0, 0.7);
+  }
+
+  .side-panel.presenting {
+    width: 100%;
+    min-width: 0;
   }
 
   .asset-grid {

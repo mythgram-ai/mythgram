@@ -183,7 +183,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
         │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop/add-to-queue
         │   ├── ChatSidePanel.tsx ← right rail + panel: Files, Terminal, Artifacts, Slides, Design
-        │   ├── ArtifactPreview.tsx ← typed artifact renderer (markdown/code/CSV/JSON/HTML) with raw toggle
+        │   ├── ArtifactPreview.tsx ← type-aware artifact viewer; `full` mode fills the panel (markdown/docs/text/code/JSON/CSV/HTML/design/slides) with raw toggle
         │   ├── SlideViewer.tsx ← slide navigation + download dialog (PNG/JPG/PPTX zip)
         │   ├── DesignPreview.tsx ← fixed-viewport design iframe, desktop/tablet/mobile/custom preview
         │   ├── DesignCanvas.tsx ← pannable/zoomable design canvas for the chat side panel
@@ -570,7 +570,13 @@ Models, metadata, settings UI and streaming all derive from the definition.
 * **Files** browses the session workspace through `/api/workspace/*` with a text file viewer.
 * **Terminal** mounts xterm.js against `/api/terminal`; the backend prefers `node-pty` and falls back to
   `script` (real PTY on Linux/macOS) or PowerShell, so colours and interactive programs work.
-* **Artifacts** and **Slides** list stored assets, preview them inline and link to their full pages.
+* **Artifacts** lists stored assets as type-icon cards. Opening one enters the same focused mode as
+  Slides: panel head and tab bar are hidden, the panel widens, and only the artifact viewer remains
+  with a **Back** button (Escape also returns). Rendering is type-aware and fills the panel: Markdown,
+  docs, text, code and pretty-printed JSON use the full-height scroll body; CSV becomes a real table;
+  HTML fills an iframe; `design` renders in a responsive design canvas (desktop/tablet/mobile/custom);
+  `slides` renders in a 16:9 stage scaled from 1280×720. A Raw toggle and download stay available.
+* **Slides** lists projects; opening one hides the panel chrome and shows only the slide viewer.
   **Design** opens a frameless canvas containing every saved design. Unselected designs have a
   click-to-select overlay; selecting one makes its iframe interactive (clicks, forms and scrolling
   work) and reveals a floating toolbar above the design with desktop/tablet/mobile/custom viewports,

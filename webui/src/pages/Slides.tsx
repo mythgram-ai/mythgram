@@ -218,7 +218,7 @@ export function SlidesPage() {
 
       {viewing && (
         <div className="confirm-overlay" onClick={() => setViewing(null)}>
-          <div className="confirm-dialog asset-dialog wide" onClick={(event) => event.stopPropagation()}>
+          <div className="confirm-dialog asset-dialog wide slide-present-dialog" onClick={(event) => event.stopPropagation()}>
             <div className="asset-dialog-head">
               <div>
                 <div className="confirm-title">{viewing.name}</div>

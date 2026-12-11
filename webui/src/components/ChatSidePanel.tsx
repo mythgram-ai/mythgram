@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import {
   Boxes,
   ChevronLeft,
-  FileText,
   FolderTree,
   Loader2,
   Palette,
@@ -17,7 +16,7 @@ import {
 import { api } from "../lib/api.ts";
 import { connectGlobal } from "../lib/ws.ts";
 import type { Artifact, Design, SlideProject } from "../lib/types.ts";
-import { ArtifactPreview } from "./ArtifactPreview.tsx";
+import { ArtifactPreview, ArtifactTypeIcon } from "./ArtifactPreview.tsx";
 import { DesignCanvas } from "./DesignCanvas.tsx";
 import { FileBrowser } from "./FileBrowser.tsx";
 import { SlideViewer } from "./SlideViewer.tsx";
@@ -49,10 +48,16 @@ function PanelLoading({ label }: { label: string }) {
   );
 }
 
-function ArtifactsPanel({ onOpenPage }: { onOpenPage: () => void }) {
+function ArtifactsPanel({
+  onOpenPage,
+  onFocusChange,
+}: {
+  onOpenPage: () => void;
+  onFocusChange?: (presenting: boolean) => void;
+}) {
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,20 +73,46 @@ function ArtifactsPanel({ onOpenPage }: { onOpenPage: () => void }) {
   useEffect(load, [load]);
   useAssetsRefresh("artifacts", load);
 
+  const selected = artifacts.find((artifact) => artifact.id === selectedId) ?? null;
+
+  useEffect(() => {
+    if (selectedId && !selected) setSelectedId(null);
+  }, [selectedId, selected]);
+
+  useEffect(() => {
+    onFocusChange?.(Boolean(selected));
+  }, [onFocusChange, selected]);
+
+  if (selected) {
+    return (
+      <ArtifactPreview
+        artifactId={selected.id}
+        initial={selected}
+        full
+        onClose={() => {
+          setSelectedId(null);
+          onFocusChange?.(false);
+        }}
+      />
+    );
+  }
+
   const filtered = artifacts.filter((artifact) => {
     const value = query.trim().toLowerCase();
     if (!value) return true;
     return (
       artifact.title.toLowerCase().includes(value) ||
       artifact.description.toLowerCase().includes(value) ||
-      artifact.type.toLowerCase().includes(value)
+      artifact.type.toLowerCase().includes(value) ||
+      artifact.filename.toLowerCase().includes(value)
     );
   });
 
   return (
-    <div className="panel-stack">
+    <div className="panel-stack artifact-panel">
       <div className="panel-toolbar">
         <span className="panel-toolbar-label">Artifacts</span>
+        <span className="artifact-count">{artifacts.length}</span>
         <button className="icon-btn" onClick={load} title="Refresh artifacts"><RefreshCw size={14} /></button>
         <button className="icon-btn" onClick={onOpenPage} title="Open artifacts page"><Boxes size={14} /></button>
       </div>
@@ -101,23 +132,27 @@ function ArtifactsPanel({ onOpenPage }: { onOpenPage: () => void }) {
           {artifacts.length ? "No artifacts match your search." : "No artifacts yet. Ask the agent to save one with save_artifacts."}
         </div>
       ) : (
-        <div className="panel-list">
+        <div className="artifact-list">
           {filtered.map((artifact) => (
             <button
               key={artifact.id}
               type="button"
-              className={`panel-list-item${selected === artifact.id ? " active" : ""}`}
-              onClick={() => setSelected(artifact.id === selected ? null : artifact.id)}
-              title={artifact.description}
+              className="artifact-item"
+              onClick={() => setSelectedId(artifact.id)}
+              title={artifact.description || artifact.filename}
             >
-              <FileText size={14} />
-              <span className="panel-list-title">{artifact.title}</span>
+              <span className="artifact-item-icon" aria-hidden="true">
+                <ArtifactTypeIcon type={artifact.type} size={15} />
+              </span>
+              <span className="artifact-item-copy">
+                <span className="artifact-item-title">{artifact.title}</span>
+                <span className="artifact-item-desc">{artifact.description || artifact.filename}</span>
+              </span>
               <span className="asset-badge">{artifact.type}</span>
             </button>
           ))}
         </div>
       )}
-      {selected && <ArtifactPreview artifactId={selected} compact />}
     </div>
   );
 }
@@ -125,9 +160,11 @@ function ArtifactsPanel({ onOpenPage }: { onOpenPage: () => void }) {
 function SlidesPanel({
   onOpenPage,
   focus,
+  onFocusChange,
 }: {
   onOpenPage: () => void;
   focus?: { id: string; nonce: number } | null;
+  onFocusChange?: (presenting: boolean) => void;
 }) {
   const [projects, setProjects] = useState<SlideProject[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -151,6 +188,28 @@ function SlidesPanel({
   useAssetsRefresh("slides", load);
 
   const project = projects.find((value) => value.id === selected) ?? null;
+
+  useEffect(() => {
+    if (selected && !project) setSelected(null);
+  }, [project, selected]);
+
+  useEffect(() => {
+    onFocusChange?.(Boolean(project));
+  }, [onFocusChange, project]);
+
+  if (project) {
+    return (
+      <SlideViewer
+        project={project}
+        compact
+        presenting
+        onClose={() => {
+          setSelected(null);
+          onFocusChange?.(false);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="panel-stack">
@@ -181,7 +240,6 @@ function SlidesPanel({
           ))}
         </div>
       )}
-      {project && <SlideViewer project={project} compact />}
     </div>
   );
 }
@@ -250,12 +308,35 @@ interface Props {
 
 export function ChatSidePanel({ open, tab, onTab, onToggle, workspace, slideFocus, designFocus }: Props) {
   const navigate = useNavigate();
+  const [slidesPresenting, setSlidesPresenting] = useState(false);
+  const [artifactsPresenting, setArtifactsPresenting] = useState(false);
+  const presenting =
+    (tab === "slides" && slidesPresenting) || (tab === "artifacts" && artifactsPresenting);
   const active = PANEL_TABS.find((value) => value.id === tab) ?? PANEL_TABS[0];
+
+  useEffect(() => {
+    if (!open) {
+      setSlidesPresenting(false);
+      setArtifactsPresenting(false);
+    }
+  }, [open]);
+
+  const handleTab = (next: PanelTab) => {
+    if (next !== "slides") setSlidesPresenting(false);
+    if (next !== "artifacts") setArtifactsPresenting(false);
+    onTab(next);
+  };
+
+  const handleToggle = () => {
+    setSlidesPresenting(false);
+    setArtifactsPresenting(false);
+    onToggle();
+  };
 
   if (!open) {
     return (
       <div className="panel-rail" aria-label="Workspace panel">
-        <button className="rail-btn" data-label="Open panel" aria-label="Open panel" onClick={onToggle}>
+        <button className="rail-btn" data-label="Open panel" aria-label="Open panel" onClick={handleToggle}>
           <ChevronLeft size={18} />
         </button>
         <div className="panel-rail-divider" />
@@ -267,7 +348,7 @@ export function ChatSidePanel({ open, tab, onTab, onToggle, workspace, slideFocu
               className="rail-btn"
               data-label={item.label}
               aria-label={item.label}
-              onClick={() => onTab(item.id)}
+              onClick={() => handleTab(item.id)}
             >
               <Icon size={18} />
             </button>
@@ -278,36 +359,48 @@ export function ChatSidePanel({ open, tab, onTab, onToggle, workspace, slideFocu
   }
 
   return (
-    <aside className="side-panel" aria-label="Workspace panel">
-      <div className="side-panel-head">
-        <span className="side-panel-title">{active.label}</span>
-        <button className="icon-btn" onClick={onToggle} title="Close panel" aria-label="Close panel">
-          <PanelRightClose size={16} />
-        </button>
-      </div>
-      <div className="side-panel-tabs" role="tablist">
-        {PANEL_TABS.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              role="tab"
-              aria-selected={tab === item.id}
-              className={`side-panel-tab${tab === item.id ? " active" : ""}`}
-              onClick={() => onTab(item.id)}
-              title={item.label}
-            >
-              <Icon size={15} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="side-panel-body">
+    <aside className={`side-panel${presenting ? " presenting" : ""}`} aria-label="Workspace panel">
+      {!presenting && (
+        <div className="side-panel-head">
+          <span className="side-panel-title">{active.label}</span>
+          <button className="icon-btn" onClick={handleToggle} title="Close panel" aria-label="Close panel">
+            <PanelRightClose size={16} />
+          </button>
+        </div>
+      )}
+      {!presenting && (
+        <div className="side-panel-tabs" role="tablist">
+          {PANEL_TABS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                role="tab"
+                aria-selected={tab === item.id}
+                className={`side-panel-tab${tab === item.id ? " active" : ""}`}
+                onClick={() => handleTab(item.id)}
+                title={item.label}
+              >
+                <Icon size={15} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className={`side-panel-body${presenting ? " presenting" : ""}`}>
         {tab === "files" && <FileBrowser root={workspace} />}
         {tab === "terminal" && <TerminalView cwd={workspace} />}
-        {tab === "artifacts" && <ArtifactsPanel onOpenPage={() => navigate("/artifacts")} />}
-        {tab === "slides" && <SlidesPanel onOpenPage={() => navigate("/slides")} focus={slideFocus} />}
+        {tab === "artifacts" && (
+          <ArtifactsPanel onOpenPage={() => navigate("/artifacts")} onFocusChange={setArtifactsPresenting} />
+        )}
+        {tab === "slides" && (
+          <SlidesPanel
+            onOpenPage={() => navigate("/slides")}
+            focus={slideFocus}
+            onFocusChange={setSlidesPresenting}
+          />
+        )}
         {tab === "design" && <DesignPanel onOpenPage={() => navigate("/designs")} focus={designFocus} />}
       </div>
     </aside>

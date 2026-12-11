@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, Loader2, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, Loader2, X } from "lucide-react";
 import type { SlideDownloadFormat, SlideProject } from "../lib/types.ts";
 import type { ExportProgress } from "../lib/slidesExport.ts";
 
@@ -128,7 +128,17 @@ export function DownloadSlidesDialog({ project, onClose }: { project: SlideProje
   );
 }
 
-export function SlideViewer({ project, compact = false }: { project: SlideProject; compact?: boolean }) {
+export function SlideViewer({
+  project,
+  compact = false,
+  presenting = false,
+  onClose,
+}: {
+  project: SlideProject;
+  compact?: boolean;
+  presenting?: boolean;
+  onClose?: () => void;
+}) {
   const [index, setIndex] = useState(0);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const total = project.slides.length;
@@ -138,13 +148,27 @@ export function SlideViewer({ project, compact = false }: { project: SlideProjec
     setIndex(0);
   }, [project.id]);
 
+  useEffect(() => {
+    if (!onClose) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !downloadOpen) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [downloadOpen, onClose]);
+
   if (!total) {
     return <div className="asset-empty">This project has no slides.</div>;
   }
 
   return (
-    <div className={`slide-viewer${compact ? " compact" : ""}`}>
+    <div className={`slide-viewer${compact ? " compact" : ""}${presenting ? " presenting" : ""}`}>
       <div className="slide-viewer-head">
+        {onClose && (
+          <button className="icon-btn" onClick={onClose} title="Back to slide projects" aria-label="Back to slide projects">
+            <ArrowLeft size={16} />
+          </button>
+        )}
         <span className="slide-viewer-title">{project.name}</span>
         <span className="asset-badge">{total} slides</span>
         <span className="slide-viewer-spacer" />
