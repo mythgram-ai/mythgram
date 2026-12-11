@@ -20,11 +20,13 @@ import { artifactsRouter } from "./routes/artifacts.ts";
 import { slidesRouter } from "./routes/slides.ts";
 import { designsRouter } from "./routes/designs.ts";
 import { workspaceRouter } from "./routes/workspace.ts";
+import { handleTerminalSocket } from "./terminal.ts";
 import { ensureSkillsStore } from "../skills/index.ts";
 import { ensureArtifactsStore } from "../artifacts/index.ts";
 import { ensureSlidesStore } from "../slides/index.ts";
 import { ensureDesignsStore } from "../designs/index.ts";
 import { createLogger } from "../util/logger.ts";
+import { terminals } from "../terminal/index.ts";
 
 const log = createLogger("server");
 const PORT = Number(process.env.PORT ?? 1000);
@@ -39,15 +41,20 @@ function isLocalHostname(name: string): boolean {
  */
 function isSameOriginRequest(req: IncomingMessage): boolean {
   const fetchSite = String(req.headers["sec-fetch-site"] ?? "").toLowerCase();
+  const origin = req.headers.origin;
+  const host = req.headers.host;
+  log.debug(
+    `upgrade origin=${origin ?? "-"} host=${host ?? "-"} xfhost=${String(req.headers["x-forwarded-host"] ?? "-")} site=${fetchSite || "-"}`,
+  );
   if (fetchSite === "cross-site") return false;
   if (fetchSite === "same-origin" || fetchSite === "same-site" || fetchSite === "none") return true;
-  const origin = req.headers.origin;
   if (!origin) return true;
-  const host = req.headers.host;
   if (!host) return false;
   try {
     const originUrl = new URL(origin);
     if (originUrl.host === host) return true;
+    const forwardedHost = req.headers["x-forwarded-host"];
+    if (typeof forwardedHost === "string" && originUrl.host === forwardedHost) return true;
     const hostUrl = new URL(`http://${host}`);
     return isLocalHostname(originUrl.hostname) && isLocalHostname(hostUrl.hostname);
   } catch {
@@ -126,6 +133,7 @@ async function main() {
 
   const server = createServer(app);
   const wss = new WebSocketServer({ noServer: true });
+  const terminalWss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 
   server.on("upgrade", (req, socket, head) => {
     if (!isSameOriginRequest(req)) {
@@ -143,6 +151,10 @@ async function main() {
       wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
       return;
     }
+    if (pathname === "/api/terminal") {
+      terminalWss.handleUpgrade(req, socket, head, (ws) => terminalWss.emit("connection", ws, req));
+      return;
+    }
     socket.destroy();
   });
 
@@ -158,6 +170,8 @@ async function main() {
     ws.on("close", () => globalBus.off("event", listener));
     ws.on("error", () => globalBus.off("event", listener));
   });
+
+  terminalWss.on("connection", (ws, req) => handleTerminalSocket(ws, req));
 
   server.listen(PORT, () => {
     log.info(`mythgram backend listening on http://localhost:${PORT}`);
@@ -183,6 +197,7 @@ async function main() {
     shuttingDown = true;
     log.info(`${signal} received, flushing sessions…`);
     try {
+      terminals.disposeAll();
       await manager.shutdown();
       await db.close();
     } catch (err) {

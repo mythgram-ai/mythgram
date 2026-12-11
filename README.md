@@ -31,6 +31,9 @@ when the tab closes, and the UI attaches to a live event stream with gap-free re
 - **ReAct loop, no iteration limit.** Thought → Action → Observation → repeat, until the task is done
   or the agent genuinely needs you.
 - **Local execution.** No sandbox: file and shell tools operate on your machine with absolute paths.
+- **Integrated terminal.** A real PTY terminal in the chat side panel (xterm.js) with ANSI/truecolor,
+  full-screen programs, a persistent shell per chat, resize, copy/paste and restart. Commands run
+  directly on your computer.
 
 ---
 
@@ -103,6 +106,14 @@ use absolute paths inside that workspace.
 
 Paperclip = files, folder icon = a whole directory. Uploads land in `.mythgram/uploads/<session>/` and
 are announced to the model as an explicit list of absolute paths to read first.
+
+### Terminal
+
+Open the right side panel and choose **Terminal**, or click the terminal icon on the right rail. It is
+a real PTY-backed shell in the chat's workspace with ANSI/256/truecolor, full-screen programs,
+copy/paste (`Ctrl/Cmd+Shift+C/V`), clear, restart and reconnect. The shell survives closing the panel
+or switching tabs, and its output is replayed when you return. Idle sessions are reaped after 30
+minutes.
 
 ### Sessions
 
@@ -186,6 +197,7 @@ the client re-reads the snapshot. Result: refresh → instant history → live c
 | POST | `/api/uploads?session=` | multipart upload |
 | GET | `/api/models/search?q=` | search the model catalog |
 | WS | `/api/ws` | global session status/title stream |
+| WS | `/api/terminal?id=&cwd=&cols=&rows=` | persistent PTY shell (input, resize, restart, output replay) |
 
 ---
 

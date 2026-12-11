@@ -11,6 +11,7 @@ import {
   Presentation,
   RefreshCw,
   Search,
+  SquareTerminal,
   X,
 } from "lucide-react";
 import { api } from "../lib/api.ts";
@@ -21,11 +22,13 @@ import { ArtifactPreview, ArtifactTypeIcon } from "./ArtifactPreview.tsx";
 import { DesignCanvas } from "./DesignCanvas.tsx";
 import { FileBrowser } from "./FileBrowser.tsx";
 import { SlideViewer } from "./SlideViewer.tsx";
+import { TerminalPanel } from "./TerminalPanel.tsx";
 
-export type PanelTab = "files" | "artifacts" | "slides" | "design";
+export type PanelTab = "files" | "artifacts" | "slides" | "design" | "terminal";
 
 export const PANEL_TABS: { id: PanelTab; label: string; icon: typeof FolderTree }[] = [
   { id: "files", label: "Files", icon: FolderTree },
+  { id: "terminal", label: "Terminal", icon: SquareTerminal },
   { id: "artifacts", label: "Artifacts", icon: Boxes },
   { id: "slides", label: "Slides", icon: Presentation },
   { id: "design", label: "Design", icon: Palette },
@@ -397,6 +400,7 @@ interface Props {
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
   onToggle: () => void;
+  sessionId: string;
   workspace: string;
   slideFocus?: { id: string; nonce: number } | null;
   designFocus?: { id: string; nonce: number } | null;
@@ -411,6 +415,7 @@ export function ChatSidePanel({
   tab,
   onTab,
   onToggle,
+  sessionId,
   workspace,
   slideFocus,
   designFocus,
@@ -564,8 +569,9 @@ export function ChatSidePanel({
               </button>
             </div>
           )}
-          <div className={`side-panel-body${presenting ? " presenting" : ""}`}>
+          <div className={`side-panel-body${presenting ? " presenting" : ""}${tab === "terminal" ? " terminal-body" : ""}`}>
             {tab === "files" && <FileBrowser root={workspace} />}
+            {tab === "terminal" && <TerminalPanel sessionId={sessionId} workspace={workspace} />}
             {tab === "artifacts" && (
               <ArtifactsPanel
                 onOpenPage={() => navigate("/artifacts")}

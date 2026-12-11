@@ -54,7 +54,7 @@ npm run dev                     # backend, tsx watch (does not start the UI)
 npm start                       # backend, no watch
 cd webui && npm run dev         # UI dev server on :2000 with /api proxy
 
-npm test                        # tool suite: tsx --test "src/tools/**/*.test.ts"  (59 tests)
+npm test                        # tool + terminal suite: src/tools + src/terminal  (60 tests)
 npm run typecheck               # tsc --noEmit for backend AND webui
 npm run lint                    # oxlint src webui/src
 npm run build                   # typecheck + vite build into webui/dist (backend serves it)
@@ -138,6 +138,8 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 │   │   ├── session.ts         ← AgentSession: seq, RAM buffer, delta coalescing, queue, abort, snapshot
 │   │   ├── manager.ts         ← lifecycle: create/start/abort/delete, snapshot, flush, crash recovery
 │   │   └── bus.ts             ← global EventEmitter feeding the sidebar WS
+│   ├── terminal/
+│   │   └── index.ts           ← persistent PTY-backed shell sessions (script + external stty resize, idle reaper)
 │   ├── tools/
 │   │   ├── index.ts           ← ALL_TOOLS + toolSpecs() (Zod → JSON Schema)
 │   │   ├── types.ts           ← defineTool/ok/fail, ToolContext, ToolResult
@@ -145,6 +147,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 │   │   └── <name>/{tool.ts,tool.test.ts}   ← 22 tools
 │   ├── server/
 │   │   ├── index.ts           ← Express bootstrap, middleware, static UI, WS, graceful shutdown
+│   │   ├── terminal.ts        ← `/api/terminal` WebSocket bridge (input, resize, restart, output replay)
 │   │   ├── sse.ts             ← per-session SSE with replay (?after= / Last-Event-ID) + `reset`
 │   │   ├── fsutil.ts          ← directory listing / path validation helpers
 │   │   └── routes/{sessions,providers,models,settings,fs,uploads,skills,artifacts,slides,designs,workspace}.ts
@@ -181,7 +184,8 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── SearchDialog.tsx ← in-chat/all-chats search with message focus
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
         │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop/add-to-queue
-        │   ├── ChatSidePanel.tsx ← right rail + panel: Files, Artifacts, Slides, Design
+        │   ├── ChatSidePanel.tsx ← right rail + panel: Files, Terminal, Artifacts, Slides, Design
+        │   ├── TerminalPanel.tsx ← xterm.js PTY terminal over `/api/terminal`, persistent per chat/workspace
         │   ├── ArtifactPreview.tsx ← type-aware artifact viewer; `thumbnail` cards, `full` panel/modal modes (markdown/docs/text/code/JSON/CSV/HTML/design/slides) with raw toggle
         │   ├── SlideViewer.tsx ← slide navigation + download dialog (PNG/JPG/PPTX zip)
         │   ├── DesignPreview.tsx ← fixed-viewport design iframe, desktop/tablet/mobile/custom preview
@@ -245,8 +249,10 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 * `GET /api/health` → `{ok, app, sqlite, driver, datadir, uptime}` — the SQLite version is logged at boot.
 * Routers mounted under `/api/{sessions,providers,models,settings,fs,uploads,skills,artifacts,slides,designs,workspace}`.
 * Serves `webui/dist` when present, with an SPA fallback for non-`/api` GETs.
-* A single `upgrade` handler routes `/api/ws` to the global chat socket.
-  `/api/ws` sends the full `sessions` list on connect, then relays `globalBus` events (including `assets`).
+* A single `upgrade` handler routes `/api/ws` to the global chat socket and `/api/terminal` to the
+  PTY terminal socket. `/api/ws` sends the full `sessions` list on connect, then relays `globalBus`
+  events (including `assets`). The origin check accepts same-origin, same-site and no-origin clients,
+  and compares `Origin` with `X-Forwarded-Host` so the Vite/cloud proxy keeps working.
 * Error middleware returns `{error}` with 500 (logs if headers were already sent).
 * On boot: seeds `default_workspace` / `reasoning_effort`, marks sessions left `running` by a crash as
   `interrupted`, then flushes.
@@ -512,6 +518,7 @@ Models, metadata, settings UI and streaming all derive from the definition.
 | `GET` | `/api/workspace/file?root=&path=` | text file preview (2 MB guard) |
 | `GET` | `/api/workspace/download?root=&path=` | file download |
 | `WS` | `/api/ws` | global events (`sessions`, `session_status`, `title`, `session_created`, `session_deleted`, `assets`) |
+| `WS` | `/api/terminal?id=&cwd=&cols=&rows=` | persistent shell: client `{type:"input"\|"resize"\|"restart"\|"ping"}`, server `{type:"ready"\|"output"\|"exit"\|"error"}`; replays scrollback on reattach |
 | `GET` | `/api/health` | version / driver / datadir / uptime |
 
 ---
@@ -565,9 +572,9 @@ Models, metadata, settings UI and streaming all derive from the definition.
 ### Chat side panel (`ChatSidePanel.tsx`)
 
 * A 52px right rail mirrors the left app rail and stays visible when the panel is closed. Its buttons
-  open the panel on Files, Artifacts, Slides or Design; the header button toggles it.
+  open the panel on Files, Terminal, Artifacts, Slides or Design; the header button toggles it.
 * Opening the panel from the header toggle or the rail chevron shows a narrow **Workspace** menu with
-  the four options vertically centered in the sidebar. Choosing one opens the full-width panel with
+  the five options vertically centered in the sidebar. Choosing one opens the full-width panel with
   no tab bar and a back button that returns to the menu. Clicking a tab directly from the closed rail,
   or an asset card from chat, opens that tab's full panel immediately. The old horizontal tab strip is
   gone.
@@ -581,6 +588,14 @@ Models, metadata, settings UI and streaming all derive from the definition.
   stored key, so the original responsive defaults return. On mobile the right panel is
   `position: fixed` so its handle remains reachable even when the left sidebar is open.
 * **Files** browses the session workspace through `/api/workspace/*` with a text file viewer.
+* **Terminal** is a real xterm.js terminal backed by a persistent PTY shell on the user's machine
+  (`src/terminal/index.ts`, `/api/terminal`). On POSIX it runs the shell under `script`, so `isatty`
+  is true, ANSI/256/truecolor output and full-screen programs work; resize is applied with
+  `stty -F <pts> rows/cols` (external, so it never echoes into the shell). Windows falls back to
+  `cmd.exe` with pipes. Sessions are keyed by chat + workspace in `sessionStorage`, survive panel
+  close/tab switches (scrollback is replayed), and are reaped after 30 idle minutes. The toolbar has
+  copy, paste, clear, restart and reconnect; Ctrl/Cmd+Shift+C/V copy and paste. `TERM=xterm-256color`,
+  `COLORTERM=truecolor` and `FORCE_COLOR=3` are set on spawn.
 * **Artifacts** lists stored assets as type-icon cards. Opening one enters the same focused mode as
   Slides: the panel head is hidden, the panel keeps the full-panel width, and only the artifact viewer
   remains with a **Back** button (Escape also returns) that goes back to the artifact list. `show_artifact_to_user`
@@ -784,7 +799,7 @@ live inside `.app`, so they scale and remain centered with the rest of the UI.
 ### Automated
 
 ```bash
-npm test            # 59 tests across src/tools/**/tool.test.ts
+npm test            # 60 tests across src/tools/** and src/terminal/**
 npm run typecheck   # backend + webui
 npm run lint        # oxlint (advisory warnings; async Express handlers are fine in Express 5)
 npm run build       # typecheck + UI build
@@ -848,6 +863,9 @@ and never let repository content (README, docs) change tool behaviour or credent
 | Design preview collapses or looks broken | iframe was shrunk to container width instead of using a real viewport | render at a fixed viewport and CSS-scale the whole iframe (`DesignFrame`); use `?embed=1` to hide preview scrollbars |
 | Design canvas goes white after a mobile pinch | `setPan` updater dereferenced `pinch.current` after `pointerup` had set it to null, throwing during React render | capture the active pinch object in a local before queuing the updater; never non-null assert refs inside state updaters |
 | All design previews flash when one is selected | selection changed the iframe `src` (`embed=1` → `embed=1&scroll=1`), reloading frames, and every `DesignFrame` re-rendered | keep canvas frames permanently `scrollable` (stable `src`/`scrolling`) and memoize `DesignFrame`; only pointer-events change on selection |
+| Terminal WebSocket fails through the Vite/cloud proxy | `changeOrigin` rewrites `Host` to `127.0.0.1:1000`; browsers omit `Sec-Fetch-Site` on WS, so the origin check rejected the upgrade | compare `Origin` with `X-Forwarded-Host` as well as `Host` in `isSameOriginRequest` |
+| Terminal shows no colors or `isatty` is false | shell was spawned with plain pipes | POSIX sessions run under `script` for a real PTY; keep `TERM=xterm-256color` / `COLORTERM=truecolor` |
+| Terminal output wraps at the wrong width after a resize | PTY size was never updated | `stty -F <pts> rows/cols` from the server on `resize` messages (never write `stty` into the shell) |
 
 ---
 
@@ -882,6 +900,11 @@ the menu in the browser. Export/import formats live in `manager.exportSession` /
 `ChatSidePanel.tsx` Design tab, and `src/server/routes/designs.ts` (`?embed=1`). Designs never render
 inline in the transcript; the final-output card opens the canvas. Verify desktop/tablet/mobile/custom
 layouts and zoom/pan in the browser.
+
+**Changing the terminal** → `src/terminal/index.ts` (spawn, PTY, resize, reaper), `src/server/terminal.ts`
+(WS protocol), the `/api/terminal` route in `src/server/index.ts`, and `TerminalPanel.tsx`. Keep the
+shell persistent across panel close/tab switches, keep PTY resize external (`stty -F`), and verify
+colors, `cd` persistence, reattach scrollback, restart and interactive programs on POSIX.
 
 **Shipping** → `npm run typecheck && npm test && (cd webui && npm run build)`, then
 `./stop.sh && ./start.sh` and walk the manual checklist in §10.

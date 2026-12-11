@@ -460,6 +460,7 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
               setPanelOpen(true);
             }}
             onToggle={() => setPanelOpen((value) => !value)}
+            sessionId={id}
             workspace={stream?.workspace ?? settings?.settings.default_workspace ?? ""}
             slideFocus={panelSlideFocus}
             designFocus={panelDesignFocus}
