@@ -6117,11 +6117,6 @@ button.chip:hover {
   overflow: hidden;
 }
 
-.side-panel.presenting {
-  width: min(900px, 74vw);
-  min-width: 460px;
-}
-
 .side-panel-body.presenting {
   padding: 12px;
 }

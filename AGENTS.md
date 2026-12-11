@@ -577,8 +577,8 @@ Models, metadata, settings UI and streaming all derive from the definition.
 * **Terminal** mounts xterm.js against `/api/terminal`; the backend prefers `node-pty` and falls back to
   `script` (real PTY on Linux/macOS) or PowerShell, so colours and interactive programs work.
 * **Artifacts** lists stored assets as type-icon cards. Opening one enters the same focused mode as
-  Slides: the panel head is hidden, the panel widens, and only the artifact viewer remains with a
-  **Back** button (Escape also returns) that goes back to the artifact list. `show_artifact_to_user`
+  Slides: the panel head is hidden, the panel keeps the full-panel width, and only the artifact viewer
+  remains with a **Back** button (Escape also returns) that goes back to the artifact list. `show_artifact_to_user`
   cards use `panelArtifactFocus` to open the same focused view directly from chat. The list starts
   with an **In this chat** section (artifact IDs parsed from this session's `save_artifacts` tool
   output by `lib/sessionAssets.ts`) followed by **All artifacts**; search filters both sections.
