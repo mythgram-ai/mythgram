@@ -14,20 +14,27 @@ const log = createLogger("agent");
 
 let systemPromptTemplate: string | null = null;
 
-async function loadSystemPrompt(workspace: string): Promise<string> {
-  if (!systemPromptTemplate) {
-    const url = new URL("./prompt/system-prompt.md", import.meta.url);
-    systemPromptTemplate = await readFile(url, "utf8");
-  }
-  return systemPromptTemplate
+function renderSystemPrompt(template: string, workspace: string): string {
+  return template
     .replaceAll("${workspaceRoot}", workspace)
     .replaceAll("${platform}", `${platform()}`)
     .replaceAll("${date}", new Date().toISOString().slice(0, 10));
 }
 
+async function loadSystemPrompt(workspace: string): Promise<string> {
+  if (!systemPromptTemplate) {
+    const url = new URL("./prompt/system-prompt.md", import.meta.url);
+    systemPromptTemplate = await readFile(url, "utf8");
+  }
+  return renderSystemPrompt(systemPromptTemplate, workspace);
+}
+
 export interface AgentOptions {
   provider: ProviderConfig;
   model: ModelInfo;
+  customAgent?: string | null;
+  systemPrompt?: string | null;
+  allowedTools?: string[] | null;
   reasoningEffort?: string | null;
   temperature?: number | null;
   maxTokens?: number | null;
@@ -107,8 +114,10 @@ export class Agent {
   private async react(): Promise<void> {
     const session = this.session;
     session.setStatus("running");
-    const tools = toolSpecs({ vision: this.opts.model.vision });
-    const system = await loadSystemPrompt(session.workspace);
+    const tools = toolSpecs({ vision: this.opts.model.vision }, this.opts.allowedTools ?? undefined);
+    const system = this.opts.systemPrompt
+      ? renderSystemPrompt(this.opts.systemPrompt, session.workspace)
+      : await loadSystemPrompt(session.workspace);
 
     while (true) {
       if (session.controller.signal.aborted) throw new DOMException("Aborted", "AbortError");

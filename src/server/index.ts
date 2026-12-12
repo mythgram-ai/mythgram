@@ -20,6 +20,7 @@ import { artifactsRouter } from "./routes/artifacts.ts";
 import { slidesRouter } from "./routes/slides.ts";
 import { designsRouter } from "./routes/designs.ts";
 import { subAgentsRouter } from "./routes/subagents.ts";
+import { customAgentsRouter } from "./routes/customAgents.ts";
 import { workspaceRouter } from "./routes/workspace.ts";
 import { handleTerminalSocket } from "./terminal.ts";
 import { ensureSkillsStore } from "../skills/index.ts";
@@ -27,6 +28,7 @@ import { ensureArtifactsStore } from "../artifacts/index.ts";
 import { ensureSlidesStore } from "../slides/index.ts";
 import { ensureDesignsStore } from "../designs/index.ts";
 import { ensureSubAgentStore } from "../subagents/store.ts";
+import { ensureCustomAgentStore } from "../customagents/store.ts";
 import { subAgentManager } from "../subagents/manager.ts";
 import { createLogger } from "../util/logger.ts";
 import { terminals } from "../terminal/index.ts";
@@ -74,6 +76,7 @@ async function main() {
     ensureDesignsStore(),
   ]);
   const subAgents = await ensureSubAgentStore();
+  await ensureCustomAgentStore();
   const info = await db.init();
   await manager.init();
   await subAgentManager.init();
@@ -121,6 +124,7 @@ async function main() {
   app.use("/api/slides", slidesRouter);
   app.use("/api/designs", designsRouter);
   app.use("/api/subagents", subAgentsRouter);
+  app.use("/api/custom-agents", customAgentsRouter);
   app.use("/api/workspace", workspaceRouter);
 
   const webuiDist = join(datadir.root, "webui", "dist");

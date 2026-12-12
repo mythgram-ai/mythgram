@@ -8,6 +8,7 @@ import { publish, type SessionSummary } from "./bus.ts";
 import { materialize, eventsToConversation, type Attachment, type MessageView } from "./events.ts";
 import { killSessionShells } from "../tools/index.ts";
 import { createLogger } from "../util/logger.ts";
+import { getCustomAgent, readCustomAgentPrompt } from "../customagents/store.ts";
 import type { ModelInfo } from "../providers/types.ts";
 
 const log = createLogger("manager");
@@ -45,16 +46,28 @@ class SessionManager {
     return this.attach(session);
   }
 
-  async create(input: { workspace: string; providerId?: string | null; modelId?: string | null; title?: string; contextWindow?: number | null }) {
+  async create(input: {
+    workspace: string;
+    providerId?: string | null;
+    modelId?: string | null;
+    customAgent?: string | null;
+    title?: string;
+    contextWindow?: number | null;
+  }) {
     const id = newSessionId();
     const providerId = input.providerId ?? (await repo.getSetting("default_provider"));
     const modelId = input.modelId ?? (await repo.getSetting("default_model"));
+    let customAgent: string | null = null;
+    if (typeof input.customAgent === "string" && input.customAgent.trim()) {
+      customAgent = (await getCustomAgent(input.customAgent.trim())).name;
+    }
     await repo.createSession({
       id,
       title: input.title?.trim() || "New chat",
       workspace: input.workspace,
       providerId,
       modelId,
+      customAgent,
       contextWindow: input.contextWindow ?? null,
     });
     const row = (await repo.getSession(id))!;
@@ -75,6 +88,7 @@ class SessionManager {
         status: live?.status ?? row.status,
         providerId: live?.providerId ?? row.provider_id,
         modelId: live?.modelId ?? row.model_id,
+        customAgent: live?.customAgent ?? row.custom_agent ?? null,
         createdAt: row.created_at,
         updatedAt: live?.updatedAt ?? row.updated_at,
         totalTokens: live?.usage.total ?? row.total_tokens,
@@ -285,9 +299,25 @@ class SessionManager {
       : provider.isCustom
         ? (model.maxOutput ?? null)
         : null;
+    let systemPrompt: string | null = null;
+    let allowedTools: string[] | null = null;
+    if (session.customAgent) {
+      try {
+        const custom = await getCustomAgent(session.customAgent);
+        systemPrompt = await readCustomAgentPrompt(custom.name);
+        allowedTools = custom.tools;
+      } catch (err) {
+        throw new Error(
+          `Custom agent “${session.customAgent}” is unavailable: ${(err as Error).message} Recreate it or start a new chat.`,
+        );
+      }
+    }
     return {
       provider,
       model,
+      customAgent: session.customAgent,
+      systemPrompt,
+      allowedTools,
       reasoningEffort,
       temperature: Number.isFinite(temperature as number) ? temperature : null,
       maxTokens: Number.isFinite(maxTokens as number) ? maxTokens : null,
@@ -384,6 +414,7 @@ class SessionManager {
       workspace: source.workspace,
       providerId: source.providerId,
       modelId: source.modelId,
+      customAgent: source.customAgent,
       contextWindow: source.contextWindow,
     });
 
@@ -466,6 +497,7 @@ class SessionManager {
         workspace: session.workspace,
         providerId: session.providerId,
         modelId: session.modelId,
+        customAgent: session.customAgent,
         contextWindow: session.contextWindow,
         archived: session.archived,
         createdAt: session.createdAt,
@@ -493,6 +525,13 @@ class SessionManager {
     const baseTitle = typeof source.title === "string" && source.title.trim() ? source.title.trim() : "Imported chat";
     const title = `${baseTitle} (imported)`;
     const id = newSessionId();
+    const customAgent =
+      typeof source.customAgent === "string" && source.customAgent.trim()
+        ? await getCustomAgent(source.customAgent.trim()).then(
+            (agent) => agent.name,
+            () => null,
+          )
+        : null;
 
     await repo.createSession({
       id,
@@ -500,6 +539,7 @@ class SessionManager {
       workspace,
       providerId: typeof source.providerId === "string" ? source.providerId : null,
       modelId: typeof source.modelId === "string" ? source.modelId : null,
+      customAgent,
       contextWindow: typeof source.contextWindow === "number" ? source.contextWindow : null,
     });
 
@@ -538,7 +578,13 @@ class SessionManager {
 
   async update(
     id: string,
-    patch: { title?: string; workspace?: string; providerId?: string | null; modelId?: string | null },
+    patch: {
+      title?: string;
+      workspace?: string;
+      providerId?: string | null;
+      modelId?: string | null;
+      customAgent?: string | null;
+    },
   ) {
     const session = await this.getOrLoad(id);
     if (!session) return null;
@@ -558,6 +604,11 @@ class SessionManager {
     if (patch.modelId !== undefined) {
       session.modelId = patch.modelId;
       dbPatch.model_id = patch.modelId;
+    }
+    if (patch.customAgent !== undefined) {
+      const next = patch.customAgent ? (await getCustomAgent(patch.customAgent)).name : null;
+      session.customAgent = next;
+      dbPatch.custom_agent = next;
     }
     if (patch.providerId !== undefined || patch.modelId !== undefined) {
       if (session.providerId && session.modelId) {

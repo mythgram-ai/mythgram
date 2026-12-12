@@ -39,6 +39,9 @@ async function migrate(conn: SqliteDb): Promise<void> {
   if (!sessionColumns.some((column) => column.name === "archived")) {
     await conn.exec("ALTER TABLE sessions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0");
   }
+  if (!sessionColumns.some((column) => column.name === "custom_agent")) {
+    await conn.exec("ALTER TABLE sessions ADD COLUMN custom_agent TEXT");
+  }
 }
 
 export const db = {

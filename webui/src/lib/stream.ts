@@ -31,6 +31,7 @@ export class SessionStream {
   workspace = "";
   providerId: string | null = null;
   modelId: string | null = null;
+  customAgent: string | null = null;
   contextWindow: number | null = null;
   archived = false;
   createdAt = 0;
@@ -104,6 +105,7 @@ export class SessionStream {
     this.workspace = meta.workspace;
     this.providerId = meta.providerId;
     this.modelId = meta.modelId;
+    this.customAgent = meta.customAgent ?? null;
     this.contextWindow = meta.contextWindow;
     this.archived = meta.archived;
     this.createdAt = meta.createdAt;
@@ -128,6 +130,7 @@ export class SessionStream {
     this.workspace = meta.workspace;
     this.providerId = meta.providerId;
     this.modelId = meta.modelId;
+    this.customAgent = meta.customAgent ?? null;
     this.contextWindow = meta.contextWindow;
     this.archived = meta.archived;
     this.createdAt = meta.createdAt;

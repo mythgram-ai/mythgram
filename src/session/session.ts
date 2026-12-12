@@ -24,6 +24,7 @@ export class AgentSession {
   status: SessionStatus;
   providerId: string | null;
   modelId: string | null;
+  customAgent: string | null;
   contextWindow: number | null;
   archived: boolean;
   createdAt: number;
@@ -50,6 +51,7 @@ export class AgentSession {
     this.status = (row.status as SessionStatus) ?? "idle";
     this.providerId = row.provider_id;
     this.modelId = row.model_id;
+    this.customAgent = row.custom_agent ?? null;
     this.contextWindow = row.context_window;
     this.archived = row.archived === 1;
     this.createdAt = row.created_at;
@@ -263,6 +265,7 @@ export class AgentSession {
       status: this.status,
       providerId: this.providerId,
       modelId: this.modelId,
+      customAgent: this.customAgent,
       contextWindow: this.contextWindow,
       archived: this.archived,
       createdAt: this.createdAt,

@@ -2,6 +2,9 @@ import type {
   Artifact,
   ArtifactsResponse,
   Attachment,
+  CustomAgentDetail,
+  CustomAgentsResponse,
+  CustomAgentToolInfo,
   Design,
   DesignsResponse,
   DirListing,
@@ -45,8 +48,13 @@ export const api = {
   health: () => request<{ ok: boolean; sqlite: string; driver: string; datadir: string }>("/health"),
 
   sessions: () => request<{ sessions: SessionSummary[] }>("/sessions"),
-  createSession: (body: { workspace?: string; providerId?: string | null; modelId?: string | null; title?: string }) =>
-    request<{ session: SessionMeta }>("/sessions", { method: "POST", body: JSON.stringify(body) }),
+  createSession: (body: {
+    workspace?: string;
+    providerId?: string | null;
+    modelId?: string | null;
+    customAgent?: string | null;
+    title?: string;
+  }) => request<{ session: SessionMeta }>("/sessions", { method: "POST", body: JSON.stringify(body) }),
   snapshot: (id: string) => request<Snapshot>(`/sessions/${id}`),
   sendMessage: (id: string, text: string, attachments: Attachment[] = []) =>
     request<{ ok: boolean; queued: boolean; queue?: QueuedPrompt[] }>(`/sessions/${id}/messages`, {
@@ -149,6 +157,28 @@ export const api = {
   subAgentRuns: (sessionId: string) =>
     request<{ runs: SubAgentRunSummary[] }>(`/subagents/runs?session=${encodeURIComponent(sessionId)}`),
   subAgentRunSnapshot: (runId: string) => request<Snapshot>(`/subagents/runs/${encodeURIComponent(runId)}`),
+
+  customAgents: () => request<CustomAgentsResponse>("/custom-agents"),
+  customAgent: (name: string) => request<CustomAgentDetail>(`/custom-agents/${encodeURIComponent(name)}`),
+  customAgentTools: () => request<{ tools: CustomAgentToolInfo[] }>("/custom-agents/tools"),
+  createCustomAgent: (body: { name: string; description: string; systemPrompt: string; tools: string[] }) =>
+    request<{ customAgent: CustomAgentsResponse["customAgents"][number]; customAgents: CustomAgentsResponse["customAgents"] }>(
+      "/custom-agents",
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+  updateCustomAgent: (
+    name: string,
+    body: { description?: string; systemPrompt?: string; tools?: string[]; newName?: string },
+  ) =>
+    request<{ customAgent: CustomAgentsResponse["customAgents"][number]; customAgents: CustomAgentsResponse["customAgents"] }>(
+      `/custom-agents/${encodeURIComponent(name)}`,
+      { method: "PATCH", body: JSON.stringify(body) },
+    ),
+  deleteCustomAgent: (name: string) =>
+    request<{ deleted: boolean; customAgents: CustomAgentsResponse["customAgents"] }>(
+      `/custom-agents/${encodeURIComponent(name)}`,
+      { method: "DELETE" },
+    ),
 
   workspaceList: (path: string, root: string) =>
     request<WorkspaceListing>(`/workspace/list?path=${encodeURIComponent(path)}&root=${encodeURIComponent(root)}`),

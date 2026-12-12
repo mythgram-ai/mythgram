@@ -13,13 +13,14 @@ sessionsRouter.get("/", async (_req, res) => {
 
 sessionsRouter.post("/", async (req, res, next) => {
   try {
-    const { workspace, providerId, modelId, title } = req.body ?? {};
+    const { workspace, providerId, modelId, customAgent, title } = req.body ?? {};
     const defaultWorkspace = (await repo.getSetting("default_workspace")) ?? process.cwd();
     const ws = typeof workspace === "string" && workspace.trim() ? workspace.trim() : defaultWorkspace;
     const session = await manager.create({
       workspace: ws,
       providerId: providerId ?? null,
       modelId: modelId ?? null,
+      customAgent: customAgent ?? null,
       title,
     });
     res.status(201).json({ session: session.snapshot() });
@@ -146,8 +147,8 @@ sessionsRouter.post("/:id/fork", async (req, res, next) => {
 
 sessionsRouter.patch("/:id", async (req, res, next) => {
   try {
-    const { title, workspace, providerId, modelId } = req.body ?? {};
-    const snapshot = await manager.update(req.params.id, { title, workspace, providerId, modelId });
+    const { title, workspace, providerId, modelId, customAgent } = req.body ?? {};
+    const snapshot = await manager.update(req.params.id, { title, workspace, providerId, modelId, customAgent });
     if (!snapshot) return res.status(404).json({ error: "Session not found" });
     res.json({ session: snapshot });
   } catch (err) {

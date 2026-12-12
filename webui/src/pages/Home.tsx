@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Bot } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { isMobileInput } from "../lib/device.ts";
 import { clearDraft, HOME_DRAFT_KEY, usePersistentDraft } from "../lib/drafts.ts";
-import type { Attachment, SettingsResponse } from "../lib/types.ts";
+import type { Attachment, CustomAgent, SettingsResponse } from "../lib/types.ts";
 import { PromptBox } from "../components/PromptBox.tsx";
 
 interface Props {
@@ -19,8 +20,17 @@ export function Home({ settings, sidebarOpen, onOpenSettings, refreshSessions, r
   const mobileInput = useRef(isMobileInput()).current;
   const [text, setText] = usePersistentDraft(HOME_DRAFT_KEY);
   const [workspace, setWorkspace] = useState(settings?.settings.default_workspace ?? "");
+  const [customAgents, setCustomAgents] = useState<CustomAgent[]>([]);
+  const [agent, setAgent] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .customAgents()
+      .then((res) => setCustomAgents(res.customAgents))
+      .catch(() => {});
+  }, []);
 
   const currentWorkspace = workspace || settings?.settings.default_workspace || "";
   const providerId = settings?.settings.default_provider ?? null;
@@ -37,6 +47,7 @@ export function Home({ settings, sidebarOpen, onOpenSettings, refreshSessions, r
         workspace: currentWorkspace,
         providerId,
         modelId,
+        customAgent: agent || null,
       });
       clearDraft(HOME_DRAFT_KEY);
       refreshSessions();
@@ -70,6 +81,27 @@ export function Home({ settings, sidebarOpen, onOpenSettings, refreshSessions, r
         <div className="hero">
           <h1>What should Mythgram do?</h1>
         </div>
+
+        {customAgents.length > 0 && (
+          <div className="home-agent-row">
+            <span className="home-agent-label">
+              <Bot size={14} /> Agent
+            </span>
+            <select
+              className="home-agent-select"
+              value={agent}
+              onChange={(event) => setAgent(event.target.value)}
+              aria-label="Choose the agent for this chat"
+            >
+              <option value="">Default agent</option>
+              {customAgents.map((item) => (
+                <option key={item.name} value={item.name}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <PromptBox
           value={text}

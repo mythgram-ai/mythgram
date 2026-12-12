@@ -8,6 +8,7 @@ export interface SessionRow {
   status: string;
   provider_id: string | null;
   model_id: string | null;
+  custom_agent: string | null;
   created_at: number;
   updated_at: number;
   last_seq: number;
@@ -88,13 +89,14 @@ export const repo = {
     workspace: string;
     providerId: string | null;
     modelId: string | null;
+    customAgent?: string | null;
     contextWindow: number | null;
   }) {
     const now = Date.now();
     await db.exec(
-      `INSERT INTO sessions(id,title,workspace,status,provider_id,model_id,created_at,updated_at,last_seq,persisted_seq,context_window)
-       VALUES (?,?,?,?,?,?,?,?,0,0,?)`,
-      [row.id, row.title, row.workspace, "idle", row.providerId, row.modelId, now, now, row.contextWindow],
+      `INSERT INTO sessions(id,title,workspace,status,provider_id,model_id,custom_agent,created_at,updated_at,last_seq,persisted_seq,context_window)
+       VALUES (?,?,?,?,?,?,?,?,?,0,0,?)`,
+      [row.id, row.title, row.workspace, "idle", row.providerId, row.modelId, row.customAgent ?? null, now, now, row.contextWindow],
     );
   },
   async getSession(id: string): Promise<SessionRow | undefined> {
@@ -105,7 +107,7 @@ export const repo = {
   },
   async updateSession(
     id: string,
-    patch: Partial<Pick<SessionRow, "title" | "workspace" | "status" | "provider_id" | "model_id" | "context_window" | "archived" | "error">>,
+    patch: Partial<Pick<SessionRow, "title" | "workspace" | "status" | "provider_id" | "model_id" | "custom_agent" | "context_window" | "archived" | "error">>,
   ) {
     const fields: string[] = [];
     const params: unknown[] = [];

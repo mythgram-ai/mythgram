@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   status TEXT NOT NULL DEFAULT 'idle',
   provider_id TEXT,
   model_id TEXT,
+  custom_agent TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   last_seq INTEGER NOT NULL DEFAULT 0,

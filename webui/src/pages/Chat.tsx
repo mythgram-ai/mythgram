@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Maximize2, PanelRight } from "lucide-react";
+import { Maximize2, PanelRight, UserRound } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { connectGlobal } from "../lib/ws.ts";
 import { SessionStream } from "../lib/stream.ts";
@@ -379,6 +379,12 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
         <div className="topbar-title" title={title}>
           {title || "New chat"}
         </div>
+        {stream?.customAgent && (
+          <span className="agent-badge" title={`Custom agent: ${stream.customAgent}`}>
+            <UserRound size={12} />
+            {stream.customAgent}
+          </span>
+        )}
         <span className={`dot ${stream?.status ?? "idle"}`} />
         <div className="topbar-spacer" />
         {!embedded && (

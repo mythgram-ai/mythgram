@@ -54,7 +54,7 @@ npm run dev                     # backend, tsx watch (does not start the UI)
 npm start                       # backend, no watch
 cd webui && npm run dev         # UI dev server on :2000 with /api proxy
 
-npm test                        # tool + terminal suite: src/tools + src/terminal  (68 tests)
+npm test                        # tool + terminal + custom-agent suite: src/tools + src/terminal + src/customagents  (73 tests)
 npm run typecheck               # tsc --noEmit for backend AND webui
 npm run lint                    # oxlint src webui/src
 npm run build                   # typecheck + vite build into webui/dist (backend serves it)
@@ -136,6 +136,9 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 │   │   ├── manager.ts         ← run lifecycle, background launch, output files, WS broadcast
 │   │   ├── runtime.ts         ← isolated sub-agent loop shared with call_sub_agents
 │   │   └── types.ts           ← SubAgentRecord, SubAgentRuntime, call results
+│   ├── customagents/
+│   │   ├── store.ts           ← `.mythgram/custom-agent/custom-agent.json` registry + system-prompt.md files
+│   │   └── types.ts           ← CustomAgentRecord, CustomAgentView
 │   ├── artifacts/index.ts     ← artifacts.json registry, save/list/show/update/delete, media rejection
 │   ├── slides/index.ts        ← slides.json registry, organize/manage slide projects, per-slide files
 │   ├── designs/index.ts       ← designs.json registry, save HTML designs, update/delete
@@ -156,7 +159,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 │   │   ├── terminal.ts        ← `/api/terminal` WebSocket bridge (input, resize, restart, output replay)
 │   │   ├── sse.ts             ← per-session SSE with replay (?after= / Last-Event-ID) + `reset`
 │   │   ├── fsutil.ts          ← directory listing / path validation helpers
-│   │   └── routes/{sessions,providers,models,settings,fs,uploads,skills,artifacts,slides,designs,subagents,workspace}.ts
+│   │   └── routes/{sessions,providers,models,settings,fs,uploads,skills,artifacts,slides,designs,subagents,customAgents,workspace}.ts
 │   ├── util/
 │   │   ├── ids.ts             ← newId() (crypto, no modulo bias), 30-char session ids
 │   │   ├── async.ts           ← sleep, Mutex, mapLimit, withTimeout
@@ -170,13 +173,14 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
     ├── public/favicon.svg     ← app icon (logo on a black tile)
     └── src/
         ├── main.tsx           ← StrictMode + router
-        ├── App.tsx            ← layout, icon rail, WS subscription, routes (/chat/*, /settings, /archive, /skills, /artifacts, /slides, /designs, /side-by-side)
-        ├── pages/Home.tsx     ← prompt box with workspace/model pickers, Home-only brand + V1 badge → /chat/session=<id>
+        ├── App.tsx            ← layout, icon rail, WS subscription, routes (/chat/*, /settings, /archive, /skills, /sub-agents, /custom-agents, /artifacts, /slides, /designs, /side-by-side)
+        ├── pages/Home.tsx     ← prompt box with agent/workspace/model pickers, Home-only brand + V1 badge → /chat/session=<id>
         ├── pages/Chat.tsx     ← session view: SessionStream, composer, abort, context dashboard, draft handoff, header menu, dialogs
         ├── pages/Settings.tsx ← settings page: Models / Preferences / Data / About, providers, logos, effort, chat import
         ├── pages/Archive.tsx  ← archived chat list with Unarchive
         ├── pages/Skills.tsx   ← skill manager: create/edit/rename/delete/import/repair
         ├── pages/SubAgents.tsx ← sub-agent manager: create/edit/delete, tool allow-list, system-prompt upload
+        ├── pages/CustomAgents.tsx ← custom-agent manager: create/edit/delete, tool selection, prompt upload, start chat
         ├── pages/Artifacts.tsx ← artifact manager: search, type filter, create/edit/delete, thumbnail cards + full preview popup
         ├── pages/Slides.tsx   ← slide project manager: preview, rename, delete, zip export (PNG/JPG/PPTX)
         ├── pages/Designs.tsx  ← design gallery: responsive preview, rename, delete, download
@@ -279,6 +283,8 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 ├── sub-agent/sub-agent.json   (registry: name, description, tools, systemPromptPath)
 ├── sub-agent/<name>/system-prompt.md
 ├── sub-agent/output/<name>/<run-id>.md   (finished background runs)
+├── custom-agent/custom-agent.json   (registry: name, description, tools, systemPromptPath)
+├── custom-agent/<name>/system-prompt.md
 ├── cache/               (model metadata, tesseract data)
 └── logs/
 ```
@@ -308,7 +314,7 @@ Tables (`src/db/schema.ts`, all `WITHOUT ROWID`):
 
 | Table | PK | Notes |
 | --- | --- | --- |
-| `sessions` | `id` | title, workspace, status, provider_id, model_id, timestamps, `last_seq`, `persisted_seq`, token counters, `context_window`, `archived`, `error` |
+| `sessions` | `id` | title, workspace, status, provider_id, model_id, custom_agent, timestamps, `last_seq`, `persisted_seq`, token counters, `context_window`, `archived`, `error` |
 | `events` | `(session_id, seq)` | append-only log: `type`, `data` (JSON), `ts`. Rows ≈ chunks, not tokens |
 | `providers` | `id` | name, base_url, api_key, kind, models_url, headers (JSON), is_custom, enabled, reasoning_enabled, reasoning_effort |
 | `models` | `(provider_id, model_id)` | cached metadata + manual overrides (`context_window`, `max_output`, prices, `vision`, `reasoning`, `tools`, `source`) |
@@ -486,6 +492,21 @@ Models, metadata, settings UI and streaming all derive from the definition.
   `call_sub_agents` also emits a `subagent_run` session event (`toolCallId` → `runId`) so the tool row can offer
   **Open** while the sub-agent is still streaming.
 
+### 6.10 Custom agents (`src/customagents/`)
+
+* Store: `.mythgram/custom-agent/custom-agent.json` plus `custom-agent/<name>/system-prompt.md`. Rows are
+  `{name, description, tools, systemPromptPath, createdAt, updatedAt}`; the prompt is read from disk on every
+  turn. Names follow `^[a-z0-9]+(?:[-_][a-z0-9]+)*$` (≤70 chars).
+* A custom agent is a **main agent**, not a sub-agent. Starting a chat with one stores its name in
+  `sessions.custom_agent`; `manager.resolveOptions()` loads the prompt and tool allow-list, and `Agent.react()`
+  uses them for that session. Everything else (SSE, 2 s flush, queue, abort, refresh replay) is the normal
+  session path. Multiple custom-agent sessions run independently.
+* Custom agents may use any tool, including `create_sub_agent` / `call_sub_agents` / `list_sub_agents`,
+  `show_artifact_to_user`, `present_design` and `present_slides`. `read_image` is still gated on model vision.
+* Home shows an agent picker when at least one custom agent exists. The Custom agents page also has a chat
+  button per card. The chat header shows the active custom agent as a badge.
+* Fork, export and import preserve `customAgent`; import drops the reference when the agent no longer exists.
+
 ---
 
 ## 7. API reference
@@ -495,7 +516,7 @@ Models, metadata, settings UI and streaming all derive from the definition.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/sessions` | `{sessions: SessionSummary[]}` |
-| `POST` | `/api/sessions` | create `{workspace?, providerId?, modelId?, title?}` |
+| `POST` | `/api/sessions` | create `{workspace?, providerId?, modelId?, customAgent?, title?}` |
 | `GET` | `/api/sessions/:id` | snapshot `{session, messages, lastSeq}` |
 | `GET` | `/api/sessions/:id/events?after=` | **SSE** replay + live; `Last-Event-ID` honoured; `event: reset` on gap |
 | `POST` | `/api/sessions/:id/messages` | `{text, attachments?}` → starts or queues a turn |
@@ -507,8 +528,14 @@ Models, metadata, settings UI and streaming all derive from the definition.
 | `POST` | `/api/sessions/:id/archive` · `/unarchive` | toggle the `archived` flag and broadcast the list |
 | `GET` | `/api/sessions/:id/export` | JSON backup: `{version, exportedAt, session, events}` |
 | `POST` | `/api/sessions/import` | import a downloaded JSON backup as a new chat (`… (imported)`) |
+| `GET` | `/api/custom-agents` | custom agents + store paths (`dir`, `registryFile`, `count`) |
+| `GET` | `/api/custom-agents/tools` | tool names/descriptions for the selection UI |
+| `POST` | `/api/custom-agents` | create `{name, description, systemPrompt, tools?}` (tools default to all) |
+| `GET` | `/api/custom-agents/:name` | metadata + system prompt |
+| `PATCH` | `/api/custom-agents/:name` | `{description?, systemPrompt?, tools?, newName?}` |
+| `DELETE` | `/api/custom-agents/:name` | delete the registry row and its folder |
 | `GET` | `/api/search?q=&session=` | search message/reasoning/tool text; omit `session` to search all chats |
-| `PATCH` | `/api/sessions/:id` | `{title?, workspace?, providerId?, modelId?}` |
+| `PATCH` | `/api/sessions/:id` | `{title?, workspace?, providerId?, modelId?, customAgent?}` |
 | `DELETE` | `/api/sessions/:id` | delete session + events |
 
 ### Providers / models / settings / files
@@ -573,6 +600,8 @@ Models, metadata, settings UI and streaming all derive from the definition.
 * `/settings` → `SettingsPage` (full page, not an overlay; Back/Done return to the previous view)
 * `/archive` → `ArchivePage` (archived chats + Unarchive)
 * `/skills` → `SkillsPage` (create/edit/rename/delete skills, import skills.json, repair the store)
+* `/sub-agents` → `SubAgentsPage` (create/edit/delete sub-agents, tool allow-list, prompt upload)
+* `/custom-agents` → `CustomAgentsPage` (create/edit/delete custom agents, tool selection, prompt upload, start chat)
 * `/artifacts` → `ArtifactsPage` (search, type filter, create/edit/delete, thumbnail cards that open a full preview popup, download)
 * `/slides` → `SlidesPage` (preview projects, rename/delete, download PNG/JPG/PPTX as a zip)
 * `/designs` → `DesignsPage` (gallery, responsive preview widths, rename/delete, download). Cards and the
@@ -800,7 +829,8 @@ primary button `#ededed`, muted text `#a1a1a1`, faint text `#808080`. Type is Ge
 indicator, the user-prompt truncation fade, and the composer abort button's pastel mesh pebble. Subtle
 borders, tight radii, small type. The shell is a 52px icon rail; clicking empty rail space or the
 bottom sidebar button expands a chat-history sidebar (`Sidebar.tsx`, default 284px, resizable
-220–520px via its right-edge handle, collapsed again from its footer or the `×`). The workspace and
+220–520px via its right-edge handle, collapsed again from its footer or the `×`). The rail exposes
+Skills, Sub-agents, Custom agents, Artifacts, Slides, Designs, Archive and Settings. The workspace and
 model pickers are centered overlays (`.picker-overlay` / `.picker-shell`).
 
 `--ui-scale` scales the whole `.app` with CSS `zoom`: `1` below 1280px, then `1.08` / `1.14` / `1.18`
@@ -845,7 +875,7 @@ live inside `.app`, so they scale and remain centered with the rest of the UI.
 ### Automated
 
 ```bash
-npm test            # 68 tests across src/tools/** and src/terminal/**
+npm test            # 73 tests across src/tools/**, src/terminal/** and src/customagents/**
 npm run typecheck   # backend + webui
 npm run lint        # oxlint (advisory warnings; async Express handlers are fine in Express 5)
 npm run build       # typecheck + UI build
@@ -935,6 +965,11 @@ keep `status` transitions consistent so the Working indicator never hangs.
 **Changing skills** → update `src/skills/index.ts`, the `create_skill` / `list_skills` tools, `src/server/routes/skills.ts`,
 `webui/src/pages/Skills.tsx`, and keep `skills.json` rows `{name, description, path}` with an absolute SKILL.md path.
 Run the skill tool tests and verify delete/repair/import from the Skills page.
+
+**Changing custom agents** → `src/customagents/*`, `src/server/routes/customAgents.ts`, `webui/src/pages/CustomAgents.tsx`,
+the Home agent picker, and the `sessions.custom_agent` migration in `src/db/index.ts`. A custom agent is a main
+agent: keep the normal `AgentSession` path (SSE, queue, 2 s flush, refresh replay) and verify a restricted tool
+list is respected in a real chat. Run `npm test` and `npm run build`.
 
 **Changing the chat header menu** → `ChatActionsMenu.tsx` and the action handlers in `Chat.tsx`;
 keep "New chat" navigating to `/`, keep SearchDialog scope defaulting to the current chat, and verify

@@ -51,6 +51,7 @@ export interface SessionMeta {
   status: SessionStatus;
   providerId: string | null;
   modelId: string | null;
+  customAgent: string | null;
   contextWindow: number | null;
   archived: boolean;
   createdAt: number;
@@ -77,6 +78,7 @@ export interface SessionSummary {
   status: SessionStatus;
   providerId: string | null;
   modelId: string | null;
+  customAgent: string | null;
   createdAt: number;
   updatedAt: number;
   totalTokens: number;
@@ -102,6 +104,7 @@ export interface ExportPayload {
     workspace: string;
     providerId: string | null;
     modelId: string | null;
+    customAgent?: string | null;
     contextWindow: number | null;
     archived: boolean;
     createdAt: number;
@@ -350,4 +353,32 @@ export interface SubAgentRunSummary {
   error: string | null;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface CustomAgent {
+  name: string;
+  description: string;
+  tools: string[];
+  systemPromptPath: string;
+  systemPromptFile: string;
+  directory: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CustomAgentsResponse {
+  customAgents: CustomAgent[];
+  dir: string;
+  registryFile: string;
+  count: number;
+}
+
+export interface CustomAgentDetail {
+  customAgent: CustomAgent;
+  systemPrompt: string;
+}
+
+export interface CustomAgentToolInfo {
+  name: string;
+  description: string;
 }

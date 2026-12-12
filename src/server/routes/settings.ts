@@ -81,7 +81,7 @@ settingsRouter.get("/", async (_req, res, next) => {
 
 settingsRouter.put("/", async (req, res, next) => {
   try {
-    const body = { ...(req.body ?? {}) };
+    const body = { ...req.body };
     if ("temperature" in body) {
       try {
         body.temperature = normalizeTemperature(body.temperature);
