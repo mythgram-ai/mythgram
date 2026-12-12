@@ -65,14 +65,6 @@ function parseContextLimit(input: string): number | null {
   return Math.round(n);
 }
 
-/** Show large token limits in the same k/m shorthand the input accepts. */
-function tokenInputValue(value: number | null): string {
-  if (value == null) return "";
-  if (value >= 1_000_000 && value % 1_000_000 === 0) return `${value / 1_000_000}m`;
-  if (value >= 1_000 && value % 1_000 === 0) return `${value / 1_000}k`;
-  return String(value);
-}
-
 const TEMPERATURE_PRESETS = [
   { label: "Precise", value: "0.2" },
   { label: "Balanced", value: "0.7" },
@@ -612,7 +604,6 @@ export function SettingsPage({ onChanged }: Props) {
   const [effort, setEffort] = useState("default");
   const [customEffort, setCustomEffort] = useState("");
   const [temperature, setTemperature] = useState("");
-  const [maxTokens, setMaxTokens] = useState("");
   const [generationBusy, setGenerationBusy] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [generationNotice, setGenerationNotice] = useState<string | null>(null);
@@ -663,7 +654,6 @@ export function SettingsPage({ onChanged }: Props) {
     setEffort(savedEffort);
     setCustomEffort(REASONING_PRESETS.includes(savedEffort) ? "" : savedEffort);
     setTemperature(settingsRes.settings.temperature == null ? "" : String(settingsRes.settings.temperature));
-    setMaxTokens(tokenInputValue(settingsRes.settings.max_tokens));
     onChanged();
   };
 
@@ -719,15 +709,14 @@ export function SettingsPage({ onChanged }: Props) {
     onChanged();
   };
 
-  const applyGeneration = async (temperatureValue: number | null, maxTokensValue: number | null) => {
+  const applyGeneration = async (temperatureValue: number | null) => {
     setGenerationBusy(true);
     setGenerationError(null);
     setGenerationNotice(null);
     try {
-      const res = await api.saveSettings({ temperature: temperatureValue, max_tokens: maxTokensValue });
+      const res = await api.saveSettings({ temperature: temperatureValue });
       setSettings(res.settings);
       setTemperature(res.settings.temperature == null ? "" : String(res.settings.temperature));
-      setMaxTokens(tokenInputValue(res.settings.max_tokens));
       setGenerationNotice("Generation settings saved. They apply to the next request.");
       onChanged();
     } catch (err) {
@@ -749,24 +738,12 @@ export function SettingsPage({ onChanged }: Props) {
       temperatureValue = Math.round(parsed * 100) / 100;
     }
 
-    const maxTokensRaw = maxTokens.trim();
-    let maxTokensValue: number | null = null;
-    if (maxTokensRaw) {
-      const parsed = parseContextLimit(maxTokensRaw);
-      if (!parsed) {
-        setGenerationError("Max tokens must be a positive number (e.g. 8k or 1m).");
-        return;
-      }
-      maxTokensValue = parsed;
-    }
-
-    void applyGeneration(temperatureValue, maxTokensValue);
+    void applyGeneration(temperatureValue);
   };
 
   const resetGeneration = () => {
     setTemperature("");
-    setMaxTokens("");
-    void applyGeneration(null, null);
+    void applyGeneration(null);
   };
 
   useEffect(() => {
@@ -815,7 +792,6 @@ export function SettingsPage({ onChanged }: Props) {
 
   const effortOptions = ["default", "low", "medium", "high", "max", "custom"];
   const effortIsPreset = REASONING_PRESETS.includes(effort);
-  const maxTokensPreview = maxTokens.trim() ? parseContextLimit(maxTokens) : null;
   const activeProvider = providers.find((provider) => provider.id === settings?.default_provider) ?? null;
   const customCount = providers.filter((provider) => provider.isCustom).length;
 
@@ -963,7 +939,7 @@ export function SettingsPage({ onChanged }: Props) {
                   <ProviderCard
                     key={provider.id}
                     provider={provider}
-                    settings={settings ?? { default_provider: null, default_model: null, default_workspace: null, reasoning_effort: "default", temperature: null, max_tokens: null, pinned_sessions: [] }}
+                    settings={settings ?? { default_provider: null, default_model: null, default_workspace: null, reasoning_effort: "default", temperature: null, pinned_sessions: [] }}
                     onSelectModel={selectModel}
                     onProvidersChanged={() => void reload()}
                   />
@@ -1051,7 +1027,7 @@ export function SettingsPage({ onChanged }: Props) {
                 <div className="settings-card-head">
                   <div>
                     <h3>Generation</h3>
-                    <p>Sampling temperature and the maximum number of tokens each response may generate.</p>
+                    <p>Sampling temperature for model responses.</p>
                   </div>
                   <button className="btn" onClick={resetGeneration} disabled={generationBusy}>
                     Use provider defaults
@@ -1095,30 +1071,6 @@ export function SettingsPage({ onChanged }: Props) {
                       </div>
                       <div className="hint">
                         0 is focused and deterministic, 2 is the most random. Leave blank to use the provider default.
-                      </div>
-                    </div>
-                    <div className="field">
-                      <label>Max tokens</label>
-                      <input
-                        inputMode="text"
-                        value={maxTokens}
-                        placeholder="e.g. 8k or 1m"
-                        onChange={(event) => {
-                          setMaxTokens(event.target.value);
-                          setGenerationError(null);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            saveGeneration();
-                          }
-                        }}
-                        disabled={generationBusy}
-                      />
-                      <div className="hint">
-                        {maxTokensPreview
-                          ? `= ${maxTokensPreview.toLocaleString()} output tokens per response.`
-                          : "Upper bound on output tokens. Use k for thousands and m for millions. Leave blank for the provider or model default."}
                       </div>
                     </div>
                   </div>

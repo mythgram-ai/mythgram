@@ -806,9 +806,8 @@ per-provider reasoning. Custom providers also expose an "Add model manually" for
 limit, output limit, vision) and a trash button on manual rows.
 Preferences handles the active model, default reasoning effort (`default` | `high` | `low` | `medium` |
 `max` + custom), generation controls, workspace, and sidebar-size resets. The **Generation** card stores
-`temperature` (0–2, blank = provider default) and `max_tokens` (accepts `8k` / `1m` shorthand, blank =
-provider/model default); both are validated server-side and sent on the next request. The **Sidebar size**
-card shows `Default size` or
+`temperature` (0–2, blank = provider default); output tokens are bounded by each model's output limit.
+The **Sidebar size** card shows `Default size` or
 `Custom <n>px` for each pane and can reset the global sidebar, the chat panel menu, the chat panel full
 view, or all three. Reset clears the matching `localStorage` keys and dispatches
 `mythgram:sidebar-widths-reset`, so mounted resize handles drop their inline width and return to the
@@ -866,7 +865,7 @@ live inside `.app`, so they scale and remain centered with the rest of the UI.
 ### Settings keys
 
 `default_workspace`, `default_provider`, `default_model`, `reasoning_effort` (defaults to `default`),
-`temperature`, `max_tokens`, `pinned_sessions` (array of session ids, sorted first in the sidebar).
+`temperature`, `pinned_sessions` (array of session ids, sorted first in the sidebar).
 
 ---
 

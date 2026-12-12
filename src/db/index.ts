@@ -42,6 +42,9 @@ async function migrate(conn: SqliteDb): Promise<void> {
   if (!sessionColumns.some((column) => column.name === "custom_agent")) {
     await conn.exec("ALTER TABLE sessions ADD COLUMN custom_agent TEXT");
   }
+
+  // The global max-tokens setting was replaced by each model's output limit.
+  await conn.exec("DELETE FROM settings WHERE key = 'max_tokens'");
 }
 
 export const db = {

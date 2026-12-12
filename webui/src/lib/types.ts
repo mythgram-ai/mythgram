@@ -152,7 +152,6 @@ export interface Settings {
   default_workspace: string | null;
   reasoning_effort: string | null;
   temperature: number | null;
-  max_tokens: number | null;
   pinned_sessions: string[];
 }
 

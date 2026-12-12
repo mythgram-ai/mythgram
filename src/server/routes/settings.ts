@@ -11,7 +11,6 @@ const DEFAULTS: Record<string, unknown> = {
   default_workspace: datadir.defaultWorkspace,
   reasoning_effort: "default",
   temperature: null,
-  max_tokens: null,
   pinned_sessions: [],
 };
 
@@ -29,18 +28,6 @@ function coerce(raw: Record<string, string>) {
     }
   }
   return out;
-}
-
-/** Accept a number or a "8k" / "1m" string; reject anything else. */
-function parseTokenLimit(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value) && value > 0) return Math.round(value);
-  if (typeof value !== "string") return null;
-  const match = value.trim().toLowerCase().match(/^([\d.]+)\s*([km])?$/);
-  if (!match) return null;
-  const n = Number(match[1]);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  const unit = match[2];
-  return Math.round(n * (unit === "k" ? 1_000 : unit === "m" ? 1_000_000 : 1));
 }
 
 /** null/"" clears the setting; anything else must be a number between 0 and 2. */
@@ -87,18 +74,6 @@ settingsRouter.put("/", async (req, res, next) => {
         body.temperature = normalizeTemperature(body.temperature);
       } catch (err) {
         return res.status(400).json({ error: (err as Error).message });
-      }
-    }
-    if ("max_tokens" in body) {
-      const raw = body.max_tokens;
-      if (raw === null || raw === undefined || raw === "") {
-        body.max_tokens = null;
-      } else {
-        const value = parseTokenLimit(raw);
-        if (!value) {
-          return res.status(400).json({ error: "Max tokens must be a positive number (e.g. 8k or 1m)." });
-        }
-        body.max_tokens = value;
       }
     }
     if ("default_provider" in body || "default_model" in body) {

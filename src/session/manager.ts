@@ -291,14 +291,8 @@ class SessionManager {
       : null;
     const tempRaw = await repo.getSetting("temperature");
     const temperature = tempRaw !== null && tempRaw !== "" ? Number(tempRaw) : null;
-    const maxTokensRaw = await repo.getSetting("max_tokens");
-    const globalMaxTokens = maxTokensRaw !== null && maxTokensRaw !== "" ? Number(maxTokensRaw) : null;
-    // Manual/custom model output limits apply only when no global override is set.
-    const maxTokens = Number.isFinite(globalMaxTokens as number)
-      ? (globalMaxTokens as number)
-      : provider.isCustom
-        ? (model.maxOutput ?? null)
-        : null;
+    // The per-model output limit is the single source of truth for max output tokens.
+    const maxTokens = model.maxOutput ?? null;
     let systemPrompt: string | null = null;
     let allowedTools: string[] | null = null;
     if (session.customAgent) {
