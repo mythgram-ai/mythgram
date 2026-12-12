@@ -20,6 +20,10 @@ import type {
   SlideProject,
   SlidesResponse,
   Snapshot,
+  SubAgentDetail,
+  SubAgentRunSummary,
+  SubAgentsResponse,
+  SubAgentToolInfo,
   WorkspaceFile,
   WorkspaceListing,
 } from "./types.ts";
@@ -121,6 +125,30 @@ export const api = {
     }),
   deleteDesign: (id: string) =>
     request<{ deleted: boolean; designs: Design[] }>(`/designs/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  subAgents: () => request<SubAgentsResponse>("/subagents"),
+  subAgent: (name: string) => request<SubAgentDetail>(`/subagents/${encodeURIComponent(name)}`),
+  subAgentTools: () => request<{ tools: SubAgentToolInfo[] }>("/subagents/tools"),
+  createSubAgent: (body: { name: string; description: string; systemPrompt: string; tools: string[] }) =>
+    request<{ subAgent: SubAgentsResponse["subAgents"][number]; subAgents: SubAgentsResponse["subAgents"] }>(
+      "/subagents",
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+  updateSubAgent: (
+    name: string,
+    body: { description?: string; systemPrompt?: string; tools?: string[]; newName?: string },
+  ) =>
+    request<{ subAgent: SubAgentsResponse["subAgents"][number]; subAgents: SubAgentsResponse["subAgents"] }>(
+      `/subagents/${encodeURIComponent(name)}`,
+      { method: "PATCH", body: JSON.stringify(body) },
+    ),
+  deleteSubAgent: (name: string) =>
+    request<{ deleted: boolean; subAgents: SubAgentsResponse["subAgents"] }>(`/subagents/${encodeURIComponent(name)}`, {
+      method: "DELETE",
+    }),
+  subAgentRuns: (sessionId: string) =>
+    request<{ runs: SubAgentRunSummary[] }>(`/subagents/runs?session=${encodeURIComponent(sessionId)}`),
+  subAgentRunSnapshot: (runId: string) => request<Snapshot>(`/subagents/runs/${encodeURIComponent(runId)}`),
 
   workspaceList: (path: string, root: string) =>
     request<WorkspaceListing>(`/workspace/list?path=${encodeURIComponent(path)}&root=${encodeURIComponent(root)}`),

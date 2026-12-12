@@ -23,6 +23,9 @@ import { organizeSlidesTool } from "./organize_slides/tool.ts";
 import { manageSlidesTool } from "./manage_slides/tool.ts";
 import { presentSlidesTool } from "./present_slides/tool.ts";
 import { presentDesignTool } from "./present_design/tool.ts";
+import { createSubAgentTool } from "./create_sub_agent/tool.ts";
+import { callSubAgentsTool } from "./call_sub_agents/tool.ts";
+import { listSubAgentsTool } from "./list_sub_agents/tool.ts";
 
 export const ALL_TOOLS: ToolDef[] = [
   fileWrite,
@@ -47,6 +50,9 @@ export const ALL_TOOLS: ToolDef[] = [
   manageSlidesTool,
   presentSlidesTool,
   presentDesignTool,
+  createSubAgentTool,
+  callSubAgentsTool,
+  listSubAgentsTool,
 ] as ToolDef[];
 
 const byName = new Map(ALL_TOOLS.map((t) => [t.name, t]));
@@ -62,15 +68,18 @@ export function zodToJsonSchema(schema: z.ZodType): Record<string, unknown> {
   return json;
 }
 
-export function toolSpecs(model: { vision?: boolean | null }): ToolSpec[] {
-  return ALL_TOOLS.filter((t) => (t.name === "read_image" ? model.vision !== false : true)).map((t) => ({
-    type: "function" as const,
-    function: {
-      name: t.name,
-      description: t.description,
-      parameters: zodToJsonSchema(t.schema),
-    },
-  }));
+export function toolSpecs(model: { vision?: boolean | null }, allowed?: Iterable<string>): ToolSpec[] {
+  const allow = allowed ? new Set(allowed) : null;
+  return ALL_TOOLS.filter((t) => (t.name === "read_image" ? model.vision !== false : true))
+    .filter((t) => !allow || allow.has(t.name))
+    .map((t) => ({
+      type: "function" as const,
+      function: {
+        name: t.name,
+        description: t.description,
+        parameters: zodToJsonSchema(t.schema),
+      },
+    }));
 }
 
 export interface ToolExecution {

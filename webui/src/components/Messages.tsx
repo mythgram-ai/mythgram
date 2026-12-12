@@ -14,9 +14,11 @@ import { getClassWithColor } from "file-icons-js";
 import type { Artifact, Design, MessageView, SlideProject, ToolCallView } from "../lib/types.ts";
 import { api } from "../lib/api.ts";
 import { copyText } from "../lib/clipboard.ts";
+import { requestOpenSubAgent } from "../lib/subAgentBus.ts";
 import { Markdown } from "./Markdown.tsx";
 import {
   Bandage,
+  Bot,
   Boxes,
   Braces,
   Brain,
@@ -153,6 +155,10 @@ function ToolGlyph({ name, size = 16 }: { name: string; size?: number }) {
       return <Presentation size={size} />;
     case "present_design":
       return <Palette size={size} />;
+    case "create_sub_agent":
+    case "call_sub_agents":
+    case "list_sub_agents":
+      return <Bot size={size} />;
     default:
       return <Wrench size={size} />;
   }
@@ -275,6 +281,17 @@ function toolPresentation(call: ToolCallView): { target: ReactNode; metric: Reac
       const file = stringArg(args, "html_file_path");
       return { target: file ? <FileTarget name={basenameLike(file)} /> : null, metric: null };
     }
+    case "create_sub_agent": {
+      const name = stringArg(args, "name");
+      return { target: name ? <ValueTarget value={name} /> : null, metric: null };
+    }
+    case "call_sub_agents": {
+      const agents = Array.isArray(args.agents) ? args.agents : [];
+      const names = agents
+        .map((entry) => (entry && typeof entry === "object" ? String((entry as Record<string, unknown>).agent ?? "") : ""))
+        .filter(Boolean);
+      return { target: names.length ? <ValueTarget value={names.join(", ")} max={32} /> : null, metric: null };
+    }
     default:
       return { target: null, metric: null };
   }
@@ -307,6 +324,20 @@ const ToolCall = memo(function ToolCall({ call }: { call: ToolCallView }) {
           {call.status === "error" && <span className="tool-failed">failed</span>}
         </span>
       </button>
+      {call.subAgentRunId && (
+        <div className="tool-subagent-open-row">
+          <button
+            type="button"
+            className="tool-subagent-open"
+            onClick={() => requestOpenSubAgent(call.subAgentRunId!)}
+          >
+            <Bot size={13} />
+            <span>{call.subAgentName ?? "sub-agent"}</span>
+            <span className="tool-subagent-open-hint">{running ? "live output" : "output"}</span>
+            <ChevronRight size={13} />
+          </button>
+        </div>
+      )}
       {open && (
         <div className="tool-detail" id={bodyId}>
           <div className="tool-detail-meta">
@@ -507,6 +538,66 @@ function ArtifactCards({
       ))}
     </div>
   );
+}
+
+interface SubAgentCall {
+  runId: string;
+  agent: string;
+  status: string;
+}
+
+const SubAgentCard = memo(function SubAgentCard({
+  run,
+  onOpen,
+}: {
+  run: SubAgentCall;
+  onOpen: (runId: string) => void;
+}) {
+  return (
+    <div className="slide-card">
+      <span className="slide-card-icon" aria-hidden="true">
+        <Bot size={18} />
+      </span>
+      <span className="slide-card-copy">
+        <span className="slide-card-title">{run.agent}</span>
+        <span className="slide-card-meta">
+          Sub-agent · {run.status} · {run.runId}
+        </span>
+      </span>
+      <button type="button" className="slide-card-open" onClick={() => onOpen(run.runId)}>
+        Open <ChevronRight size={14} />
+      </button>
+    </div>
+  );
+});
+
+function SubAgentCards({ runs, onOpen }: { runs: SubAgentCall[]; onOpen: (runId: string) => void }) {
+  if (!runs.length) return null;
+  return (
+    <div className="slide-cards" aria-label="Sub-agent runs">
+      {runs.map((run) => (
+        <SubAgentCard key={run.runId} run={run} onOpen={onOpen} />
+      ))}
+    </div>
+  );
+}
+
+/** Run ids reported by completed call_sub_agents calls, in call order. */
+function subAgentCalls(messages: MessageView[]): SubAgentCall[] {
+  const runs = new Map<string, SubAgentCall>();
+  const pattern = /agent=([a-z0-9_-]+) run_id=([a-z0-9_]+) status=([a-z]+)/g;
+  for (const message of messages) {
+    for (const call of message.toolCalls ?? []) {
+      if (call.name !== "call_sub_agents" || call.status === "error") continue;
+      const output = call.output ?? "";
+      pattern.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = pattern.exec(output))) {
+        runs.set(match[2], { agent: match[1], runId: match[2], status: match[3] });
+      }
+    }
+  }
+  return [...runs.values()];
 }
 
 const PROMPT_PREVIEW_HEIGHT = 200;
@@ -1252,6 +1343,7 @@ function AssistantTurn({
   onOpenSlides,
   onOpenDesigns,
   onOpenArtifacts,
+  onOpenSubAgents,
 }: {
   messages: MessageView[];
   user?: MessageView;
@@ -1262,6 +1354,7 @@ function AssistantTurn({
   onOpenSlides: (projectId: string) => void;
   onOpenDesigns: (designId: string) => void;
   onOpenArtifacts: (artifactId: string) => void;
+  onOpenSubAgents: (runId: string) => void;
 }) {
   const [metaOpen, setMetaOpen] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
@@ -1287,6 +1380,7 @@ function AssistantTurn({
   const slideProjects = presentedProjectIds(visible);
   const designIds = presentedDesignIds(visible);
   const artifactIds = presentedArtifactIds(visible);
+  const subAgentRuns = subAgentCalls(visible);
   const lastItem = items[items.length - 1];
   const activeGroup = active && lastItem?.blocks ? lastItem.key : null;
 
@@ -1355,6 +1449,7 @@ function AssistantTurn({
       <SlideCards projectIds={slideProjects} onOpen={onOpenSlides} />
       <DesignCards designIds={designIds} onOpen={onOpenDesigns} />
       <ArtifactCards artifactIds={artifactIds} onOpen={onOpenArtifacts} />
+      <SubAgentCards runs={subAgentRuns} onOpen={onOpenSubAgents} />
 
       {active && <Working />}
       {stopped && <div className="assistant-note">Stopped</div>}
@@ -1391,6 +1486,7 @@ interface ListProps {
   onOpenSlides: (projectId: string) => void;
   onOpenDesigns: (designId: string) => void;
   onOpenArtifacts: (artifactId: string) => void;
+  onOpenSubAgent?: (runId: string) => void;
 }
 
 export function MessageList({
@@ -1403,6 +1499,7 @@ export function MessageList({
   onOpenSlides,
   onOpenDesigns,
   onOpenArtifacts,
+  onOpenSubAgent,
 }: ListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
@@ -1509,12 +1606,13 @@ export function MessageList({
                     onOpenSlides={onOpenSlides}
                     onOpenDesigns={onOpenDesigns}
                     onOpenArtifacts={onOpenArtifacts}
+                    onOpenSubAgents={onOpenSubAgent ?? (() => {})}
                   />
                 )}
               </div>
             );
           })}
-          {busy && turns.length === 0 && <AssistantTurn messages={[]} active streamingId={null} onOpenSlides={onOpenSlides} onOpenDesigns={onOpenDesigns} onOpenArtifacts={onOpenArtifacts} />}
+          {busy && turns.length === 0 && <AssistantTurn messages={[]} active streamingId={null} onOpenSlides={onOpenSlides} onOpenDesigns={onOpenDesigns} onOpenArtifacts={onOpenArtifacts} onOpenSubAgents={onOpenSubAgent ?? (() => {})} />}
           {messages.length === 0 && !busy && (
             <div className="empty" style={{ textAlign: "center", paddingTop: 60 }}>
               Send a message to start.

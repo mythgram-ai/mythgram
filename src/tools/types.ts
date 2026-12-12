@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { SubAgentRuntime } from "../subagents/types.ts";
 
 export interface ToolModelInfo {
   vision?: boolean | null;
@@ -18,6 +19,10 @@ export interface ToolContext {
   /** Images produced by a tool (read_image) that must be attached to the next user turn. */
   onImages?: (images: string[]) => void;
   registerChild?: (kill: () => void) => void;
+  /** Available to the main agent so call_sub_agents can run isolated sub-agent sessions. */
+  subAgents?: SubAgentRuntime;
+  /** Native tool call id, so long-running tools can link their own progress views. */
+  toolCallId?: string;
 }
 
 export interface ToolResult {

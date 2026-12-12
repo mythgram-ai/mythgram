@@ -23,6 +23,8 @@ export interface ToolCallView {
   status: "running" | "done" | "error";
   output?: string;
   durationMs?: number;
+  subAgentRunId?: string;
+  subAgentName?: string;
 }
 
 export interface MessageView {
@@ -308,3 +310,44 @@ export interface WorkspaceFile {
 }
 
 export type SlideDownloadFormat = "png" | "jpg" | "pptx";
+
+export interface SubAgent {
+  name: string;
+  description: string;
+  tools: string[];
+  systemPromptPath: string;
+  systemPromptFile: string;
+  directory: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SubAgentsResponse {
+  subAgents: SubAgent[];
+  dir: string;
+  registryFile: string;
+  count: number;
+}
+
+export interface SubAgentDetail {
+  subAgent: SubAgent;
+  systemPrompt: string;
+}
+
+export interface SubAgentToolInfo {
+  name: string;
+  description: string;
+}
+
+export interface SubAgentRunSummary {
+  id: string;
+  subAgent: string;
+  sessionId: string | null;
+  task: string;
+  status: string;
+  background: boolean;
+  outputPath: string | null;
+  error: string | null;
+  createdAt: number;
+  updatedAt: number;
+}

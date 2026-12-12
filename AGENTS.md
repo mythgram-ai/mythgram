@@ -54,7 +54,7 @@ npm run dev                     # backend, tsx watch (does not start the UI)
 npm start                       # backend, no watch
 cd webui && npm run dev         # UI dev server on :2000 with /api proxy
 
-npm test                        # tool + terminal suite: src/tools + src/terminal  (60 tests)
+npm test                        # tool + terminal suite: src/tools + src/terminal  (68 tests)
 npm run typecheck               # tsc --noEmit for backend AND webui
 npm run lint                    # oxlint src webui/src
 npm run build                   # typecheck + vite build into webui/dist (backend serves it)
@@ -130,6 +130,12 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 │   │   └── <provider>.ts      ← 37 built-in provider definitions (one file each)
 │   ├── skills/
 │   │   └── index.ts           ← skills.json registry, create/copy/import/update/delete, repair
+│   ├── subagents/
+│   │   ├── store.ts           ← `.mythgram/sub-agent/sub-agent.json` registry + system-prompt.md files
+│   │   ├── tools.ts           ← allowed-tool filtering (forbidden tools never exposed)
+│   │   ├── manager.ts         ← run lifecycle, background launch, output files, WS broadcast
+│   │   ├── runtime.ts         ← isolated sub-agent loop shared with call_sub_agents
+│   │   └── types.ts           ← SubAgentRecord, SubAgentRuntime, call results
 │   ├── artifacts/index.ts     ← artifacts.json registry, save/list/show/update/delete, media rejection
 │   ├── slides/index.ts        ← slides.json registry, organize/manage slide projects, per-slide files
 │   ├── designs/index.ts       ← designs.json registry, save HTML designs, update/delete
@@ -144,13 +150,13 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 │   │   ├── index.ts           ← ALL_TOOLS + toolSpecs() (Zod → JSON Schema)
 │   │   ├── types.ts           ← defineTool/ok/fail, ToolContext, ToolResult
 │   │   ├── shared.ts          ← text-extension allow-list + shared walk/read helpers
-│   │   └── <name>/{tool.ts,tool.test.ts}   ← 22 tools
+│   │   └── <name>/{tool.ts,tool.test.ts}   ← 25 tools
 │   ├── server/
 │   │   ├── index.ts           ← Express bootstrap, middleware, static UI, WS, graceful shutdown
 │   │   ├── terminal.ts        ← `/api/terminal` WebSocket bridge (input, resize, restart, output replay)
 │   │   ├── sse.ts             ← per-session SSE with replay (?after= / Last-Event-ID) + `reset`
 │   │   ├── fsutil.ts          ← directory listing / path validation helpers
-│   │   └── routes/{sessions,providers,models,settings,fs,uploads,skills,artifacts,slides,designs,workspace}.ts
+│   │   └── routes/{sessions,providers,models,settings,fs,uploads,skills,artifacts,slides,designs,subagents,workspace}.ts
 │   ├── util/
 │   │   ├── ids.ts             ← newId() (crypto, no modulo bias), 30-char session ids
 │   │   ├── async.ts           ← sleep, Mutex, mapLimit, withTimeout
@@ -170,6 +176,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         ├── pages/Settings.tsx ← settings page: Models / Preferences / Data / About, providers, logos, effort, chat import
         ├── pages/Archive.tsx  ← archived chat list with Unarchive
         ├── pages/Skills.tsx   ← skill manager: create/edit/rename/delete/import/repair
+        ├── pages/SubAgents.tsx ← sub-agent manager: create/edit/delete, tool allow-list, system-prompt upload
         ├── pages/Artifacts.tsx ← artifact manager: search, type filter, create/edit/delete, thumbnail cards + full preview popup
         ├── pages/Slides.tsx   ← slide project manager: preview, rename, delete, zip export (PNG/JPG/PPTX)
         ├── pages/Designs.tsx  ← design gallery: responsive preview, rename, delete, download
@@ -184,7 +191,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── SearchDialog.tsx ← in-chat/all-chats search with message focus
         │   ├── Markdown.tsx   ← memoized markdown blocks (GFM, tables, task lists, highlight.js)
         │   ├── PromptBox.tsx  ← composer: textarea, add-file/folder menu, workspace + model pickers, provider-logo chip, send/stop/add-to-queue
-        │   ├── ChatSidePanel.tsx ← right rail + panel: Files, Terminal, Artifacts, Slides, Design
+        │   ├── ChatSidePanel.tsx ← right rail + panel: Files, Terminal, Artifacts, Slides, Design, Sub-agents
         │   ├── TerminalPanel.tsx ← xterm.js PTY terminal over `/api/terminal`, persistent per chat/workspace
         │   ├── ArtifactPreview.tsx ← type-aware artifact viewer; `thumbnail` cards, `full` panel/modal modes (markdown/docs/text/code/JSON/CSV/HTML/design/slides) with raw toggle
         │   ├── SlideViewer.tsx ← slide navigation + download dialog (PNG/JPG/PPTX zip)
@@ -209,6 +216,7 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
         │   ├── slidesExport.ts ← html2canvas slide capture + JSZip/pptxgenjs export
         │   ├── links.ts       ← repository and new-issue URLs
         │   ├── sessionAssets.ts ← asset IDs created by this chat, parsed from tool output
+        │   ├── subAgentBus.ts ← in-page request to open a sub-agent run in the side panel
         │   ├── stream.ts      ← SessionStream: snapshot + SSE, rAF batching, dedupe by seq
         │   ├── ws.ts          ← global WebSocket subscription with reconnect
         │   ├── markdown.ts    ← marked + GFM + DOMPurify + highlight.js renderer
@@ -268,6 +276,9 @@ browser ──HTTP/SSE/WS──► Vite :2000 ──proxy /api──► Express 
 ├── artifacts/artifacts.json + artifacts/<artifact-id>/<file>
 ├── slides/slides.json + slides/<project-id>/<slide-id>.html
 ├── designs/designs.json + designs/<design-id>/<file>.html
+├── sub-agent/sub-agent.json   (registry: name, description, tools, systemPromptPath)
+├── sub-agent/<name>/system-prompt.md
+├── sub-agent/output/<name>/<run-id>.md   (finished background runs)
 ├── cache/               (model metadata, tesseract data)
 └── logs/
 ```
@@ -366,7 +377,7 @@ while (true) {                 // no iteration cap — by design
 
 ### 6.6 Tools (`src/tools/`)
 
-22 tools; each folder holds `tool.ts` + `tool.test.ts`. Schemas are written in **Zod 4**, converted with `z.toJSONSchema(schema, {io:"input", target:"draft-7"})`.
+25 tools; each folder holds `tool.ts` + `tool.test.ts`. Schemas are written in **Zod 4**, converted with `z.toJSONSchema(schema, {io:"input", target:"draft-7"})`.
 
 | Tool | Read-only | Notes |
 | --- | --- | --- |
@@ -392,6 +403,9 @@ while (true) {                 // no iteration cap — by design
 | `manage_slides` | no | delete/replace/reorder slides, rename or delete a project |
 | `present_slides` | no | registers presented projects; chat shows an **Open** card, not an inline slide |
 | `present_design` | no | copies and presents an HTML design with responsive previews |
+| `create_sub_agent` | no | validates the name, writes `.mythgram/sub-agent/<name>/system-prompt.md` and registers it |
+| `list_sub_agents` | yes | names, descriptions and allowed tools so the main agent can pick a sub-agent |
+| `call_sub_agents` | no | runs one or many isolated sub-agents in parallel, foreground (final text as tool result) or background (output file) |
 
 Contract (`src/tools/types.ts`):
 
@@ -451,6 +465,27 @@ Models, metadata, settings UI and streaming all derive from the definition.
   are limited to skill directories inside the store. External registry rows are read-only; importing them copies
   the directory into the store.
 
+### 6.9 Sub-agents (`src/subagents/`)
+
+* Store: `.mythgram/sub-agent/sub-agent.json` plus `sub-agent/<name>/system-prompt.md`. Rows are
+  `{name, description, tools, systemPromptPath, createdAt, updatedAt}`; the system prompt is always read from
+  the file so edits on disk win. Names follow `^[a-z0-9]+(?:[-_][a-z0-9]+)*$` (≤70 chars).
+* `tools` is the UI-selected allow-list; `src/subagents/tools.ts` intersects it with the global registry and
+  always removes `create_sub_agent`, `call_sub_agents`, `list_sub_agents`, `show_artifact_to_user`,
+  `present_design`, `present_slides`. `read_image` is only exposed when the active model has vision.
+* A run gets its own `AgentSession`-style event log (`sub_agent_runs` + `sub_agent_events` tables) so it uses
+  the same RAM buffer, 2 s flush, SSE replay and snapshot path as a chat. Runs are independent; many can stream
+  at once without blocking the main loop.
+* `call_sub_agents` starts every requested run, then awaits all foreground runs in parallel. Only the final
+  assistant text of each run becomes the tool result — reasoning, tool calls and intermediate context stay
+  inside the sub-agent. `send_my_context` injects a clipped summary of the main conversation.
+* Background runs (`wait_for_output: false`) return immediately with `run_id` and the output path. When the run
+  finishes, the final text is written to `.mythgram/sub-agent/output/<name>/<run-id>.md`; the main agent is told
+  to read that file later.
+* `subAgentManager` broadcasts `subagent_run` on `/api/ws` (create/finish) so the chat rail refreshes.
+  `call_sub_agents` also emits a `subagent_run` session event (`toolCallId` → `runId`) so the tool row can offer
+  **Open** while the sub-agent is still streaming.
+
 ---
 
 ## 7. API reference
@@ -505,6 +540,13 @@ Models, metadata, settings UI and streaming all derive from the definition.
 | `POST` | `/api/skills/import` | import a skills.json registry (`{registry}` or raw JSON) |
 | `POST` | `/api/skills/repair` | recreate a missing skills folder/registry and rescan |
 | `GET` | `/api/skills/registry` | raw registry JSON + paths |
+| `GET` · `POST` | `/api/subagents` | list + storage status / create `{name, description, systemPrompt, tools?}` |
+| `GET` · `PATCH` · `DELETE` | `/api/subagents/:name` | detail + prompt / update `{description?, systemPrompt?, tools?}` / delete |
+| `GET` | `/api/subagents/tools` | assignable tool list (forbidden tools already removed) |
+| `GET` | `/api/subagents/runs?session=` | runs for a chat (newest first) |
+| `GET` | `/api/subagents/runs/:runId` | run snapshot `{session, messages, lastSeq}` |
+| `GET` | `/api/subagents/runs/:runId/events?after=` | **SSE** replay + live for one sub-agent run |
+| `POST` | `/api/subagents/runs/:runId/abort` | abort only that sub-agent run |
 | `GET` · `POST` | `/api/artifacts` | list status / save from `{filePath,title,description,type}` |
 | `GET` · `PATCH` · `DELETE` | `/api/artifacts/:id` | metadata (`?raw=1` adds content) / update / delete |
 | `GET` | `/api/artifacts/:id/raw` · `/download` | inline stored file / attachment download |
@@ -782,6 +824,7 @@ live inside `.app`, so they scale and remain centered with the rest of the UI.
 | `tool_call` | `messageId`, `toolCallId`, `name`, `args` (JSON string) |
 | `tool_progress` | `toolCallId`, `stream: "stdout"\|"stderr"`, `chunk` |
 | `tool_result` | `toolCallId`, `name`, `output`, `isError`, `durationMs` |
+| `subagent_run` | `toolCallId`, `runId`, `agent` — links a tool call to its live sub-agent run |
 | `message_end` | `messageId`, `finishReason?` |
 | `retry` | `userMessageId` — assistant rows after that user message become `superseded` |
 | `queue` | `items` — current pending prompts (`id`, `text`, `attachments`, `createdAt`) |
@@ -802,7 +845,7 @@ live inside `.app`, so they scale and remain centered with the rest of the UI.
 ### Automated
 
 ```bash
-npm test            # 60 tests across src/tools/** and src/terminal/**
+npm test            # 68 tests across src/tools/** and src/terminal/**
 npm run typecheck   # backend + webui
 npm run lint        # oxlint (advisory warnings; async Express handlers are fine in Express 5)
 npm run build       # typecheck + UI build
@@ -908,6 +951,11 @@ layouts and zoom/pan in the browser.
 (WS protocol), the `/api/terminal` route in `src/server/index.ts`, and `TerminalPanel.tsx`. Keep the
 shell persistent across panel close/tab switches, keep PTY resize external (`stty -F`), and verify
 colors, `cd` persistence, reattach scrollback, restart and interactive programs on POSIX.
+
+**Changing sub-agents** → `src/subagents/*`, the three tools, `src/server/routes/subagents.ts`,
+`webui/src/pages/SubAgents.tsx`, the Sub-agents tab in `ChatSidePanel.tsx`, `Messages.tsx` (`subagent_run`
+Open row), and `lib/subAgentBus.ts`. Keep forbidden tools blocked, keep only the final text as the tool
+result, and keep background output at `.mythgram/sub-agent/output/<name>/<run-id>.md`.
 
 **Shipping** → `npm run typecheck && npm test && (cd webui && npm run build)`, then
 `./stop.sh && ./start.sh` and walk the manual checklist in §10.

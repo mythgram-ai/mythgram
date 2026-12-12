@@ -9,6 +9,7 @@ import { Chat } from "./pages/Chat.tsx";
 import { SettingsPage } from "./pages/Settings.tsx";
 import { ArchivePage } from "./pages/Archive.tsx";
 import { SkillsPage } from "./pages/Skills.tsx";
+import { SubAgentsPage } from "./pages/SubAgents.tsx";
 import { ArtifactsPage } from "./pages/Artifacts.tsx";
 import { SlidesPage } from "./pages/Slides.tsx";
 import { DesignsPage } from "./pages/Designs.tsx";
@@ -120,6 +121,7 @@ function Shell() {
         />
         <Route path="/archive" element={<ArchivePage sessions={sessions} refreshSessions={refreshSessions} />} />
         <Route path="/skills" element={<SkillsPage />} />
+        <Route path="/sub-agents" element={<SubAgentsPage />} />
         <Route path="/artifacts" element={<ArtifactsPage />} />
         <Route path="/slides" element={<SlidesPage />} />
         <Route path="/designs" element={<DesignsPage />} />

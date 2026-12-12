@@ -2,11 +2,13 @@ import { readFile } from "node:fs/promises";
 import { platform } from "node:os";
 import { executeTool, getTool, killSessionShells, toolSpecs, type ToolExecution } from "../tools/index.ts";
 import type { ToolContext } from "../tools/types.ts";
-import { streamChat } from "../providers/client.ts";
-import type { ChatMessage, ModelInfo, ProviderConfig, ToolCall } from "../providers/types.ts";
+import type { ChatMessage, ModelInfo, ProviderConfig } from "../providers/types.ts";
 import type { AgentSession } from "../session/session.ts";
 import { newId } from "../util/ids.ts";
 import { createLogger } from "../util/logger.ts";
+import { streamWithDegradation } from "./stream.ts";
+import { createSubAgentRuntime } from "../subagents/runtime.ts";
+import type { SubAgentRuntime } from "../subagents/types.ts";
 
 const log = createLogger("agent");
 
@@ -42,10 +44,33 @@ interface AccumulatedToolCall {
  * Every token is streamed to the session the moment it arrives.
  */
 export class Agent {
+  private subAgentRuntime: SubAgentRuntime | null = null;
+
   constructor(
     private session: AgentSession,
     private opts: AgentOptions,
   ) {}
+
+  private runtime(): SubAgentRuntime {
+    if (!this.subAgentRuntime) {
+      this.subAgentRuntime = createSubAgentRuntime({
+        workspace: this.session.workspace,
+        sessionId: this.session.id,
+        provider: this.opts.provider,
+        model: this.opts.model,
+        reasoningEffort: this.opts.reasoningEffort ?? null,
+        temperature: this.opts.temperature ?? null,
+        maxTokens: this.opts.maxTokens ?? null,
+        contextWindow: this.session.contextWindow,
+        getSignal: () => this.session.controller.signal,
+        getConversation: () => this.session.conversation,
+        onRunStarted: ({ runId, agent, toolCallId }) => {
+          if (toolCallId) this.session.emit({ type: "subagent_run", toolCallId, runId, agent });
+        },
+      });
+    }
+    return this.subAgentRuntime;
+  }
 
   async run(): Promise<void> {
     const session = this.session;
@@ -95,7 +120,17 @@ export class Agent {
       let finishReason: string | null = null;
 
       const messages: ChatMessage[] = [{ role: "system", content: system }, ...session.conversation];
-      const stream = this.stream(messages, tools);
+      const stream = streamWithDegradation({
+        provider: this.opts.provider,
+        model: this.opts.model.id,
+        messages,
+        tools,
+        reasoningEffort: this.opts.reasoningEffort ?? null,
+        temperature: this.opts.temperature ?? null,
+        maxTokens: this.opts.maxTokens ?? null,
+        signal: session.controller.signal,
+        label: `${this.opts.provider.id}/${this.opts.model.id}`,
+      });
 
       for await (const chunk of stream) {
         switch (chunk.type) {
@@ -191,53 +226,6 @@ export class Agent {
     }
   }
 
-  /** Stream with automatic degradation for models that reject optional request fields. */
-  private async *stream(messages: ChatMessage[], tools: ReturnType<typeof toolSpecs>) {
-    let useTools = true;
-    let extra: Record<string, unknown> = {};
-    for (let attempt = 0; attempt < 4; attempt++) {
-      try {
-        yield* streamChat({
-          provider: this.opts.provider,
-          model: this.opts.model.id,
-          messages,
-          tools: useTools ? tools : undefined,
-          reasoningEffort: this.opts.reasoningEffort ?? null,
-          temperature: this.opts.temperature ?? undefined,
-          maxTokens: this.opts.maxTokens ?? undefined,
-          signal: this.session.controller.signal,
-          extraBody: extra,
-        });
-        return;
-      } catch (err: any) {
-        if (err?.name === "AbortError") throw err;
-        const text = String(err?.body ?? err?.message ?? "");
-        const is400 = err?.status === 400 || /400/.test(String(err?.message));
-        if (!is400) throw err;
-        let changed = false;
-        if (useTools && /tool|function/i.test(text)) {
-          log.warn(`${this.opts.provider.id}/${this.opts.model.id}: tools unsupported, retrying without tools`);
-          useTools = false;
-          changed = true;
-        }
-        if (/stream_options/i.test(text)) {
-          extra = { ...extra, stream_options: undefined };
-          changed = true;
-        }
-        if (/reasoning_effort|reasoning/i.test(text) && this.opts.reasoningEffort) {
-          this.opts.reasoningEffort = null;
-          changed = true;
-        }
-        if (/max_tokens|max_completion_tokens/i.test(text) && this.opts.maxTokens) {
-          this.opts.maxTokens = null;
-          changed = true;
-        }
-        if (!changed) throw err;
-      }
-    }
-    throw new Error("Provider rejected the request after compatibility retries");
-  }
-
   private async executeCalls(calls: AccumulatedToolCall[]): Promise<ToolExecution[]> {
     const session = this.session;
     const ctxFor = (call: AccumulatedToolCall): ToolContext => ({
@@ -246,6 +234,8 @@ export class Agent {
       signal: session.controller.signal,
       model: { vision: this.opts.model.vision, tools: this.opts.model.tools, reasoning: this.opts.model.reasoning, contextWindow: session.contextWindow },
       onProgress: (chunk, stream) => session.toolProgress(call.id, stream, chunk),
+      subAgents: this.runtime(),
+      toolCallId: call.id,
     });
 
     const allReadOnly = calls.every((c) => getTool(c.name)?.readOnly);

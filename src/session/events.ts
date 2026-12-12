@@ -25,6 +25,7 @@ export type AgentEvent =
   | { type: "tool_call"; messageId: string; toolCallId: string; name: string; args: string }
   | { type: "tool_progress"; toolCallId: string; stream: "stdout" | "stderr"; chunk: string }
   | { type: "tool_result"; toolCallId: string; name: string; output: string; isError: boolean; durationMs: number }
+  | { type: "subagent_run"; toolCallId: string; runId: string; agent: string }
   | { type: "message_end"; messageId: string; finishReason?: string | null }
   | { type: "retry"; userMessageId: string }
   | { type: "queue"; items: QueuedPrompt[] }
@@ -54,6 +55,8 @@ export interface ToolCallView {
   status: "running" | "done" | "error";
   output?: string;
   durationMs?: number;
+  subAgentRunId?: string;
+  subAgentName?: string;
 }
 
 export interface MessageView {
@@ -226,6 +229,14 @@ export function materialize(events: { seq: number; type: string; data: string; t
           view.status = payload.isError ? "error" : "done";
           view.output = payload.output ?? "";
           view.durationMs = payload.durationMs ?? 0;
+        }
+        break;
+      }
+      case "subagent_run": {
+        const view = toolIndex.get(payload.toolCallId);
+        if (view) {
+          view.subAgentRunId = payload.runId;
+          view.subAgentName = payload.agent;
         }
         break;
       }

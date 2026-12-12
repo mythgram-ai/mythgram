@@ -24,6 +24,9 @@ export const datadir = {
   slidesFile: join(DATA_DIR, "slides", "slides.json"),
   designs: join(DATA_DIR, "designs"),
   designsFile: join(DATA_DIR, "designs", "designs.json"),
+  subAgents: join(DATA_DIR, "sub-agent"),
+  subAgentsFile: join(DATA_DIR, "sub-agent", "sub-agent.json"),
+  subAgentsOutput: join(DATA_DIR, "sub-agent", "output"),
   databaseFile: join(DATA_DIR, "db", "mythgram.sqlite"),
   defaultWorkspace: ROOT,
 };
@@ -39,6 +42,8 @@ export function ensureDatadir(): void {
     datadir.artifacts,
     datadir.slides,
     datadir.designs,
+    datadir.subAgents,
+    datadir.subAgentsOutput,
   ]) {
     mkdirSync(dir, { recursive: true });
   }

@@ -4,7 +4,7 @@ import type { SessionSummary, SettingsResponse } from "../lib/types.ts";
 import { api } from "../lib/api.ts";
 import { useResizable, SIDEBAR_WIDTH_DEFAULTS, SIDEBAR_WIDTH_KEYS } from "../lib/useResizable.ts";
 import { ChatMenu } from "./ChatMenu.tsx";
-import { Archive, Boxes, Ellipsis, House, MessageSquare, Palette, PanelLeft, Pin, Plus, Presentation, Settings, Sparkles, X } from "lucide-react";
+import { Archive, Bot, Boxes, Ellipsis, House, MessageSquare, Palette, PanelLeft, Pin, Plus, Presentation, Settings, Sparkles, X } from "lucide-react";
 import { Logo } from "./Logo.tsx";
 
 interface Props {
@@ -164,6 +164,12 @@ export function Sidebar({ sessions, settings, open, onOpenChange, onNewChat, onO
     navigate("/skills");
   };
 
+  const openSubAgents = () => {
+    setOpen(false);
+    setChatMenu(null);
+    navigate("/sub-agents");
+  };
+
   const openArtifacts = () => {
     setOpen(false);
     setChatMenu(null);
@@ -266,6 +272,14 @@ export function Sidebar({ sessions, settings, open, onOpenChange, onNewChat, onO
           <Sparkles size={19} />
         </button>
         <button
+          className={`rail-btn${location.pathname === "/sub-agents" ? " active" : ""}`}
+          data-label="Sub-agents"
+          aria-label="Sub-agents"
+          onClick={openSubAgents}
+        >
+          <Bot size={19} />
+        </button>
+        <button
           className={`rail-btn${location.pathname === "/artifacts" ? " active" : ""}`}
           data-label="Artifacts"
           aria-label="Artifacts"
@@ -333,6 +347,9 @@ export function Sidebar({ sessions, settings, open, onOpenChange, onNewChat, onO
 
         <button className={`sidebar-action${location.pathname === "/skills" ? " active" : ""}`} onClick={openSkills}>
           <Sparkles size={19} /> Skills
+        </button>
+        <button className={`sidebar-action${location.pathname === "/sub-agents" ? " active" : ""}`} onClick={openSubAgents}>
+          <Bot size={19} /> Sub-agents
         </button>
         <button className={`sidebar-action${location.pathname === "/artifacts" ? " active" : ""}`} onClick={openArtifacts}>
           <Boxes size={19} /> Artifacts

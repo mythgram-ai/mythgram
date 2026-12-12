@@ -89,6 +89,17 @@ export const db = {
     await call({ type: "flush", sessionId, rows, lastSeq, ...extra });
   },
 
+  /** Persist a batch of coalesced sub-agent run events in one transaction. */
+  async flushSubAgent(
+    runId: string,
+    rows: EventRow[],
+    lastSeq: number,
+    extra?: { status?: string; tokens?: TokenUsage; outputPath?: string | null; error?: string | null },
+  ) {
+    if (!rows.length && !extra) return;
+    await call({ type: "flushSubAgent", runId, rows, lastSeq, ...extra });
+  },
+
   async exec(sql: string, params?: unknown[]) {
     await call({ type: "exec", sql, params });
   },

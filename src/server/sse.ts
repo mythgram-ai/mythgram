@@ -1,17 +1,29 @@
 import type { Response, Request } from "express";
 import type { StoredEvent } from "../session/events.ts";
 import { repo } from "../db/repo.ts";
-import type { AgentSession } from "../session/session.ts";
+
+export interface StreamableSession {
+  id: string;
+  seq: number;
+  persistedSeq: number;
+  pending: StoredEvent[];
+  subscribe(fn: (row: StoredEvent) => void): () => void;
+}
 
 /**
- * SSE endpoint for one session.
+ * SSE endpoint for one session (or sub-agent run).
  *
  * - Replays everything after `after` (query or Last-Event-ID) from SQLite plus the RAM tail.
  * - Subscribes before reading so no event can slip through the gap.
  * - If the client is behind a merged/persisted window, it receives a `reset` event and must
  *   re-fetch the snapshot, guaranteeing no gaps and no duplicates.
  */
-export async function streamSession(req: Request, res: Response, session: AgentSession) {
+export async function streamSession(
+  req: Request,
+  res: Response,
+  session: StreamableSession,
+  replay?: (after: number) => Promise<StoredEvent[]>,
+) {
   res.writeHead(200, {
     "Content-Type": "text/event-stream; charset=utf-8",
     "Cache-Control": "no-cache, no-transform",
@@ -45,7 +57,9 @@ export async function streamSession(req: Request, res: Response, session: AgentS
   }
 
   try {
-    const persisted = await repo.getEvents(session.id, requested, 50_000);
+    const persisted = replay
+      ? await replay(requested)
+      : await repo.getEvents(session.id, requested, 50_000);
     for (const row of persisted) write(row);
     for (const row of session.pending) write(row);
   } catch {

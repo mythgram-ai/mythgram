@@ -11,6 +11,17 @@ import { SCHEMA_SQL } from "../db/schema.ts";
  */
 type Inbound =
   | { id: number; type: "flush"; sessionId: string; rows: EventRow[]; lastSeq: number; status?: string; title?: string; tokens?: TokenUsage }
+  | {
+      id: number;
+      type: "flushSubAgent";
+      runId: string;
+      rows: EventRow[];
+      lastSeq: number;
+      status?: string;
+      tokens?: TokenUsage;
+      outputPath?: string | null;
+      error?: string | null;
+    }
   | { id: number; type: "exec"; sql: string; params?: unknown[] }
   | { id: number; type: "execMany"; statements: { sql: string; params?: unknown[] }[] }
   | { id: number; type: "close" };
@@ -67,6 +78,49 @@ async function handle(msg: Inbound) {
           msg.tokens?.completion ?? 0,
           msg.tokens?.total ?? 0,
           msg.sessionId,
+        ],
+      );
+      await db.exec("COMMIT");
+    } catch (err) {
+      try {
+        await db.exec("ROLLBACK");
+      } catch {}
+      throw err;
+    }
+    return;
+  }
+  if (msg.type === "flushSubAgent") {
+    await db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const row of msg.rows) {
+        await db.run(
+          "INSERT OR REPLACE INTO sub_agent_events(run_id, seq, type, data, ts) VALUES (?,?,?,?,?)",
+          [msg.runId, row.seq, row.type, row.data, row.ts],
+        );
+      }
+      await db.run(
+        `UPDATE sub_agent_runs SET
+           last_seq = MAX(last_seq, ?),
+           persisted_seq = MAX(persisted_seq, ?),
+           updated_at = ?,
+           status = COALESCE(?, status),
+           output_path = COALESCE(?, output_path),
+           error = ?,
+           prompt_tokens = MAX(prompt_tokens, ?),
+           completion_tokens = MAX(completion_tokens, ?),
+           total_tokens = MAX(total_tokens, ?)
+         WHERE id = ?`,
+        [
+          msg.lastSeq,
+          msg.lastSeq,
+          Date.now(),
+          msg.status ?? null,
+          msg.outputPath ?? null,
+          msg.error ?? null,
+          msg.tokens?.prompt ?? 0,
+          msg.tokens?.completion ?? 0,
+          msg.tokens?.total ?? 0,
+          msg.runId,
         ],
       );
       await db.exec("COMMIT");

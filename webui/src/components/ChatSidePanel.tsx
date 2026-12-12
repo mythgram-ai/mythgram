@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useResizable, SIDEBAR_WIDTH_DEFAULTS, SIDEBAR_WIDTH_KEYS } from "../lib/useResizable.ts";
 import {
+  Bot,
   Boxes,
   ChevronLeft,
   FolderTree,
@@ -16,15 +17,17 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { connectGlobal } from "../lib/ws.ts";
+import { SessionStream } from "../lib/stream.ts";
 import type { SessionAssetIds } from "../lib/sessionAssets.ts";
-import type { Artifact, Design, SlideProject } from "../lib/types.ts";
+import type { Artifact, Design, SlideProject, SubAgentRunSummary } from "../lib/types.ts";
 import { ArtifactPreview, ArtifactTypeIcon } from "./ArtifactPreview.tsx";
 import { DesignCanvas } from "./DesignCanvas.tsx";
 import { FileBrowser } from "./FileBrowser.tsx";
+import { MessageList } from "./Messages.tsx";
 import { SlideViewer } from "./SlideViewer.tsx";
 import { TerminalPanel } from "./TerminalPanel.tsx";
 
-export type PanelTab = "files" | "artifacts" | "slides" | "design" | "terminal";
+export type PanelTab = "files" | "artifacts" | "slides" | "design" | "terminal" | "subagents";
 
 export const PANEL_TABS: { id: PanelTab; label: string; icon: typeof FolderTree }[] = [
   { id: "files", label: "Files", icon: FolderTree },
@@ -33,6 +36,12 @@ export const PANEL_TABS: { id: PanelTab; label: string; icon: typeof FolderTree 
   { id: "slides", label: "Slides", icon: Presentation },
   { id: "design", label: "Design", icon: Palette },
 ];
+
+const SUB_AGENT_TAB: { id: PanelTab; label: string; icon: typeof FolderTree } = {
+  id: "subagents",
+  label: "Sub-agents",
+  icon: Bot,
+};
 
 function useAssetsRefresh(asset: "artifacts" | "slides" | "designs", refresh: () => void) {
   useEffect(() => {
@@ -395,6 +404,130 @@ function DesignPanel({
   );
 }
 
+function SubAgentLiveView({ run, onClose }: { run: SubAgentRunSummary; onClose: () => void }) {
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  const streamRef = useRef<SessionStream | null>(null);
+
+  useEffect(() => {
+    const stream = new SessionStream({
+      load: api.subAgentRunSnapshot,
+      eventsBase: "/api/subagents/runs",
+    });
+    streamRef.current = stream;
+    const unsubscribe = stream.subscribe(bump);
+    void stream.open(run.id);
+    return () => {
+      unsubscribe();
+      stream.dispose();
+      streamRef.current = null;
+    };
+  }, [run.id]);
+
+  const stream = streamRef.current;
+  const messages = stream?.messages ?? [];
+  const busy = stream?.status === "running";
+  const streamingId = busy
+    ? [...messages].reverse().find((message) => message.role === "assistant" && !message.done)?.id ?? null
+    : null;
+
+  return (
+    <div className="subagent-live">
+      <div className="panel-toolbar subagent-live-head">
+        <button className="icon-btn" onClick={onClose} title="Back to sub-agents" aria-label="Back to sub-agents">
+          <ChevronLeft size={16} />
+        </button>
+        <span className="panel-toolbar-label">{run.subAgent}</span>
+        <span className={`dot ${stream?.status ?? run.status}`} />
+        <span className="subagent-live-id" title={run.id}>
+          {run.id}
+        </span>
+      </div>
+      <div className="subagent-live-body">
+        <MessageList
+          messages={messages}
+          streamingId={streamingId}
+          busy={Boolean(busy)}
+          loading={stream?.loading ?? true}
+          onOpenSlides={() => {}}
+          onOpenDesigns={() => {}}
+          onOpenArtifacts={() => {}}
+        />
+      </div>
+    </div>
+  );
+}
+
+function SubAgentsPanel({
+  runs,
+  focus,
+  onFocusChange,
+  onOpenPage,
+}: {
+  runs: SubAgentRunSummary[];
+  focus?: { id: string; nonce: number } | null;
+  onFocusChange?: (presenting: boolean) => void;
+  onOpenPage: () => void;
+}) {
+  const [selected, setSelected] = useState<string | null>(focus?.id ?? null);
+
+  useEffect(() => {
+    if (focus?.id) setSelected(focus.id);
+  }, [focus]);
+
+  const run = runs.find((value) => value.id === selected) ?? null;
+
+  useEffect(() => {
+    onFocusChange?.(Boolean(run));
+  }, [onFocusChange, run]);
+
+  useEffect(() => {
+    if (selected && !run && !focus?.id) setSelected(null);
+  }, [selected, run, focus?.id]);
+
+  if (run) return <SubAgentLiveView key={run.id} run={run} onClose={() => setSelected(null)} />;
+
+  return (
+    <div className="panel-stack">
+      <div className="panel-toolbar">
+        <span className="panel-toolbar-label">Sub-agents</span>
+        <span className="artifact-count">{runs.length}</span>
+        <button className="icon-btn" onClick={onOpenPage} title="Manage sub-agents">
+          <Bot size={14} />
+        </button>
+      </div>
+      {runs.length === 0 ? (
+        <div className="asset-empty">
+          No sub-agent runs in this chat yet. The main agent opens them with call_sub_agents.
+        </div>
+      ) : (
+        <div className="artifact-list">
+          {runs.map((value) => (
+            <button
+              key={value.id}
+              type="button"
+              className="artifact-item"
+              onClick={() => setSelected(value.id === selected ? null : value.id)}
+              title={value.task}
+            >
+              <span className="artifact-item-icon" aria-hidden="true">
+                <Bot size={15} />
+              </span>
+              <span className="artifact-item-copy">
+                <span className="artifact-item-title">
+                  {value.subAgent}
+                  <span className={`dot ${value.status}`} />
+                </span>
+                <span className="artifact-item-desc">{value.task}</span>
+              </span>
+              <span className="asset-badge">{value.background ? "background" : "run"}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface Props {
   open: boolean;
   tab: PanelTab;
@@ -405,10 +538,13 @@ interface Props {
   slideFocus?: { id: string; nonce: number } | null;
   designFocus?: { id: string; nonce: number } | null;
   artifactFocus?: { id: string; nonce: number } | null;
+  subAgentFocus?: { id: string; nonce: number } | null;
+  subAgentRuns?: SubAgentRunSummary[];
   sessionAssets?: SessionAssetIds;
 }
 
 const EMPTY_SESSION_ASSETS: SessionAssetIds = { artifactIds: [], slideProjectIds: [], designIds: [] };
+const EMPTY_SUB_AGENT_RUNS: SubAgentRunSummary[] = [];
 
 export function ChatSidePanel({
   open,
@@ -420,17 +556,25 @@ export function ChatSidePanel({
   slideFocus,
   designFocus,
   artifactFocus,
+  subAgentFocus,
+  subAgentRuns = EMPTY_SUB_AGENT_RUNS,
   sessionAssets = EMPTY_SESSION_ASSETS,
 }: Props) {
   const navigate = useNavigate();
   const [showingMenu, setShowingMenu] = useState(false);
   const [slidesPresenting, setSlidesPresenting] = useState(false);
   const [artifactsPresenting, setArtifactsPresenting] = useState(false);
+  const [subAgentsPresenting, setSubAgentsPresenting] = useState(false);
   const wasOpen = useRef(open);
   const openToContent = useRef(false);
+  const tabs = subAgentRuns.length
+    ? [...PANEL_TABS.slice(0, 2), SUB_AGENT_TAB, ...PANEL_TABS.slice(2)]
+    : PANEL_TABS;
   const presenting =
-    (tab === "slides" && slidesPresenting) || (tab === "artifacts" && artifactsPresenting);
-  const active = PANEL_TABS.find((value) => value.id === tab) ?? PANEL_TABS[0];
+    (tab === "slides" && slidesPresenting) ||
+    (tab === "artifacts" && artifactsPresenting) ||
+    (tab === "subagents" && subAgentsPresenting);
+  const active = tabs.find((value) => value.id === tab) ?? tabs[0];
   const menuResize = useResizable({
     storageKey: SIDEBAR_WIDTH_KEYS.panelMenu,
     defaultWidth: SIDEBAR_WIDTH_DEFAULTS.panelMenu,
@@ -453,27 +597,29 @@ export function ChatSidePanel({
     if (!open) {
       setSlidesPresenting(false);
       setArtifactsPresenting(false);
+      setSubAgentsPresenting(false);
     }
   }, [open]);
 
   useEffect(() => {
     if (!wasOpen.current && open) {
-      const focused = Boolean(slideFocus?.id || artifactFocus?.id || designFocus?.id);
+      const focused = Boolean(slideFocus?.id || artifactFocus?.id || designFocus?.id || subAgentFocus?.id);
       setShowingMenu(!focused && !openToContent.current);
       openToContent.current = false;
     }
     wasOpen.current = open;
-  }, [open, slideFocus?.id, artifactFocus?.id, designFocus?.id]);
+  }, [open, slideFocus?.id, artifactFocus?.id, designFocus?.id, subAgentFocus?.id]);
 
   useEffect(() => {
-    if (slideFocus?.id || artifactFocus?.id || designFocus?.id) setShowingMenu(false);
-  }, [slideFocus?.nonce, artifactFocus?.nonce, designFocus?.nonce]);
+    if (slideFocus?.id || artifactFocus?.id || designFocus?.id || subAgentFocus?.id) setShowingMenu(false);
+  }, [slideFocus?.nonce, artifactFocus?.nonce, designFocus?.nonce, subAgentFocus?.nonce]);
 
   const handleTab = (next: PanelTab) => {
     if (!open) openToContent.current = true;
     setShowingMenu(false);
     if (next !== "slides") setSlidesPresenting(false);
     if (next !== "artifacts") setArtifactsPresenting(false);
+    if (next !== "subagents") setSubAgentsPresenting(false);
     onTab(next);
   };
 
@@ -481,6 +627,7 @@ export function ChatSidePanel({
     setShowingMenu(false);
     setSlidesPresenting(false);
     setArtifactsPresenting(false);
+    setSubAgentsPresenting(false);
     onToggle();
   };
 
@@ -488,6 +635,7 @@ export function ChatSidePanel({
     setShowingMenu(true);
     setSlidesPresenting(false);
     setArtifactsPresenting(false);
+    setSubAgentsPresenting(false);
     onToggle();
   };
 
@@ -498,7 +646,7 @@ export function ChatSidePanel({
           <ChevronLeft size={18} />
         </button>
         <div className="panel-rail-divider" />
-        {PANEL_TABS.map((item) => {
+        {tabs.map((item) => {
           const Icon = item.icon;
           return (
             <button
@@ -532,7 +680,7 @@ export function ChatSidePanel({
             </button>
           </div>
           <div className="side-panel-menu">
-            {PANEL_TABS.map((item) => {
+            {tabs.map((item) => {
               const Icon = item.icon;
               return (
                 <button
@@ -593,6 +741,14 @@ export function ChatSidePanel({
                 onOpenPage={() => navigate("/designs")}
                 focus={designFocus}
                 sessionDesignIds={sessionAssets.designIds}
+              />
+            )}
+            {tab === "subagents" && (
+              <SubAgentsPanel
+                runs={subAgentRuns}
+                focus={subAgentFocus}
+                onFocusChange={setSubAgentsPresenting}
+                onOpenPage={() => navigate("/sub-agents")}
               />
             )}
           </div>

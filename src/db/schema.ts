@@ -76,4 +76,38 @@ CREATE TABLE IF NOT EXISTS uploads (
 ) WITHOUT ROWID;
 
 CREATE INDEX IF NOT EXISTS idx_uploads_session ON uploads(session_id);
+
+CREATE TABLE IF NOT EXISTS sub_agent_runs (
+  id TEXT PRIMARY KEY,
+  sub_agent TEXT NOT NULL,
+  session_id TEXT,
+  task TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'running',
+  workspace TEXT NOT NULL,
+  provider_id TEXT,
+  model_id TEXT,
+  context_window INTEGER,
+  output_path TEXT,
+  background INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  last_seq INTEGER NOT NULL DEFAULT 0,
+  persisted_seq INTEGER NOT NULL DEFAULT 0,
+  prompt_tokens INTEGER NOT NULL DEFAULT 0,
+  completion_tokens INTEGER NOT NULL DEFAULT 0,
+  total_tokens INTEGER NOT NULL DEFAULT 0,
+  error TEXT
+) WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS idx_sub_agent_runs_session ON sub_agent_runs(session_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sub_agent_runs_updated ON sub_agent_runs(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS sub_agent_events (
+  run_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  type TEXT NOT NULL,
+  data TEXT NOT NULL,
+  ts INTEGER NOT NULL,
+  PRIMARY KEY (run_id, seq)
+) WITHOUT ROWID;
 `;

@@ -19,12 +19,15 @@ import { skillsRouter } from "./routes/skills.ts";
 import { artifactsRouter } from "./routes/artifacts.ts";
 import { slidesRouter } from "./routes/slides.ts";
 import { designsRouter } from "./routes/designs.ts";
+import { subAgentsRouter } from "./routes/subagents.ts";
 import { workspaceRouter } from "./routes/workspace.ts";
 import { handleTerminalSocket } from "./terminal.ts";
 import { ensureSkillsStore } from "../skills/index.ts";
 import { ensureArtifactsStore } from "../artifacts/index.ts";
 import { ensureSlidesStore } from "../slides/index.ts";
 import { ensureDesignsStore } from "../designs/index.ts";
+import { ensureSubAgentStore } from "../subagents/store.ts";
+import { subAgentManager } from "../subagents/manager.ts";
 import { createLogger } from "../util/logger.ts";
 import { terminals } from "../terminal/index.ts";
 
@@ -70,8 +73,10 @@ async function main() {
     ensureSlidesStore(),
     ensureDesignsStore(),
   ]);
+  const subAgents = await ensureSubAgentStore();
   const info = await db.init();
   await manager.init();
+  await subAgentManager.init();
 
   if (!(await repo.getSetting("default_workspace"))) {
     await repo.setSetting("default_workspace", datadir.defaultWorkspace);
@@ -115,6 +120,7 @@ async function main() {
   app.use("/api/artifacts", artifactsRouter);
   app.use("/api/slides", slidesRouter);
   app.use("/api/designs", designsRouter);
+  app.use("/api/subagents", subAgentsRouter);
   app.use("/api/workspace", workspaceRouter);
 
   const webuiDist = join(datadir.root, "webui", "dist");
@@ -181,6 +187,7 @@ async function main() {
     log.info(
       `artifacts ${artifacts.length} · slide projects ${slideProjects.length} · designs ${designs.length} in ${datadir.path}`,
     );
+    log.info(`sub-agents ${subAgents.length} registered in ${datadir.subAgentsFile}`);
   });
 
   server.on("error", (err: NodeJS.ErrnoException) => {
@@ -199,6 +206,7 @@ async function main() {
     try {
       terminals.disposeAll();
       await manager.shutdown();
+      await subAgentManager.shutdown();
       await db.close();
     } catch (err) {
       log.error(`shutdown error: ${(err as Error).message}`);

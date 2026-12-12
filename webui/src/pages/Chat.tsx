@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Maximize2, PanelRight } from "lucide-react";
 import { api } from "../lib/api.ts";
+import { connectGlobal } from "../lib/ws.ts";
 import { SessionStream } from "../lib/stream.ts";
 import { chatDraftKey, clearDraft, usePersistentDraft } from "../lib/drafts.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { NEW_ISSUE_URL } from "../lib/links.ts";
 import { downloadChatJson, downloadHtml, downloadMarkdown, printConversation } from "../lib/exportChat.ts";
 import { sessionAssetIds } from "../lib/sessionAssets.ts";
-import type { Attachment, SettingsResponse } from "../lib/types.ts";
+import { onOpenSubAgentRequest } from "../lib/subAgentBus.ts";
+import type { Attachment, SettingsResponse, SubAgentRunSummary } from "../lib/types.ts";
 import { ChatActionsMenu } from "../components/ChatActionsMenu.tsx";
 import { ChatDetailsDialog } from "../components/ChatDetailsDialog.tsx";
 import { ClearConversationDialog } from "../components/ClearConversationDialog.tsx";
@@ -48,6 +50,24 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
   const [panelSlideFocus, setPanelSlideFocus] = useState<{ id: string; nonce: number } | null>(null);
   const [panelDesignFocus, setPanelDesignFocus] = useState<{ id: string; nonce: number } | null>(null);
   const [panelArtifactFocus, setPanelArtifactFocus] = useState<{ id: string; nonce: number } | null>(null);
+  const [panelSubAgentFocus, setPanelSubAgentFocus] = useState<{ id: string; nonce: number } | null>(null);
+  const [subAgentRuns, setSubAgentRuns] = useState<SubAgentRunSummary[]>([]);
+
+  const refreshSubAgentRuns = useCallback(() => {
+    if (!id) return;
+    api
+      .subAgentRuns(id)
+      .then((res) => setSubAgentRuns(res.runs))
+      .catch(() => {});
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    refreshSubAgentRuns();
+    return connectGlobal((event) => {
+      if (event.type === "subagent_run" && event.sessionId === id) refreshSubAgentRuns();
+    });
+  }, [id, refreshSubAgentRuns]);
 
   useEffect(() => {
     if (!id) return;
@@ -180,6 +200,22 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
     setPanelTab("artifacts");
     setPanelOpen(true);
   };
+
+  const openSubAgent = useCallback(
+    (runId: string) => {
+      if (embedded) {
+        navigate(`/chat/session=${id}`);
+        return;
+      }
+      refreshSubAgentRuns();
+      setPanelSubAgentFocus((previous) => ({ id: runId, nonce: (previous?.nonce ?? 0) + 1 }));
+      setPanelTab("subagents");
+      setPanelOpen(true);
+    },
+    [embedded, id, navigate, refreshSubAgentRuns],
+  );
+
+  useEffect(() => onOpenSubAgentRequest(openSubAgent), [openSubAgent]);
 
   const changeWorkspace = async (path: string) => {
     if (!id) return;
@@ -420,6 +456,7 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
         onOpenSlides={openSlides}
         onOpenDesigns={openDesign}
         onOpenArtifacts={openArtifact}
+        onOpenSubAgent={openSubAgent}
       />
 
       {stream?.error && <div className="error-box" style={{ margin: "0 24px 12px" }}>{stream.error}</div>}
@@ -465,6 +502,8 @@ export function Chat({ id, embedded = false, settings, onOpenSettings, refreshSe
             slideFocus={panelSlideFocus}
             designFocus={panelDesignFocus}
             artifactFocus={panelArtifactFocus}
+            subAgentFocus={panelSubAgentFocus}
+            subAgentRuns={subAgentRuns}
             sessionAssets={sessionAssets}
           />
         )}

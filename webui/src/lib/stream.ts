@@ -1,5 +1,5 @@
 import { api } from "./api.ts";
-import type { MessageView, QueuedPrompt, SessionMeta, SessionStatus, ToolCallView } from "./types.ts";
+import type { MessageView, QueuedPrompt, SessionMeta, SessionStatus, Snapshot, ToolCallView } from "./types.ts";
 
 interface StoredEvent {
   seq: number;
@@ -10,9 +10,17 @@ interface StoredEvent {
 
 type Listener = () => void;
 
+export interface SessionStreamOptions {
+  /** Snapshot loader; defaults to the main session endpoint. */
+  load?: (id: string) => Promise<Snapshot>;
+  /** Base path whose `/:id/events` endpoint streams the run. */
+  eventsBase?: string;
+}
+
 /**
  * Owns one session's live view: snapshot on open, then SSE deltas applied at most once per
  * animation frame. The server is the source of truth — a refresh only re-reads the snapshot.
+ * The same class powers sub-agent runs through `SessionStreamOptions`.
  */
 export class SessionStream {
   id = "";
@@ -35,6 +43,8 @@ export class SessionStream {
   loading = true;
   error: string | null = null;
 
+  private loadSnapshot: (id: string) => Promise<Snapshot>;
+  private eventsBase: string;
   private listeners = new Set<Listener>();
   private byId = new Map<string, MessageView>();
   private tools = new Map<string, ToolCallView>();
@@ -42,6 +52,11 @@ export class SessionStream {
   private frame = 0;
   private disposed = false;
   private openToken = 0;
+
+  constructor(options: SessionStreamOptions = {}) {
+    this.loadSnapshot = options.load ?? ((id) => api.snapshot(id));
+    this.eventsBase = options.eventsBase ?? "/api/sessions";
+  }
 
   subscribe(fn: Listener): () => void {
     this.listeners.add(fn);
@@ -67,7 +82,7 @@ export class SessionStream {
     this.loading = true;
     this.notify();
     try {
-      const snap = await api.snapshot(id);
+      const snap = await this.loadSnapshot(id);
       if (this.disposed || token !== this.openToken) return;
       this.applySnapshot(snap.session, snap.messages, snap.lastSeq);
       this.loading = false;
@@ -127,7 +142,7 @@ export class SessionStream {
 
   private connect() {
     this.closeStream();
-    const es = new EventSource(`/api/sessions/${this.id}/events?after=${this.lastSeq}`);
+    const es = new EventSource(`${this.eventsBase}/${this.id}/events?after=${this.lastSeq}`);
     this.es = es;
     es.onmessage = (msg) => {
       try {
@@ -279,6 +294,19 @@ export class SessionStream {
         call.status = payload.isError ? "error" : "done";
         call.output = payload.output ?? "";
         call.durationMs = payload.durationMs ?? 0;
+        const owner = this.messages.find((m) => m.toolCalls?.some((t) => t.id === call.id));
+        if (owner) {
+          this.update(owner.id, (message) => ({
+            toolCalls: (message.toolCalls ?? []).map((t) => (t.id === call.id ? { ...call } : t)),
+          }));
+        }
+        break;
+      }
+      case "subagent_run": {
+        const call = this.tools.get(payload.toolCallId);
+        if (!call) break;
+        call.subAgentRunId = payload.runId;
+        call.subAgentName = payload.agent;
         const owner = this.messages.find((m) => m.toolCalls?.some((t) => t.id === call.id));
         if (owner) {
           this.update(owner.id, (message) => ({
